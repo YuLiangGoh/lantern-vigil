@@ -29,6 +29,7 @@ export class Portraits {
   private mat: ShaderMaterial;
   private done = new Map<string, string>();
   private wait = new Map<string, HTMLElement[]>();
+  private next: PicKey | null = null;
 
   constructor(r: WebGLRenderer) {
     this.r = r;
@@ -54,8 +55,9 @@ export class Portraits {
     this.copy.add(new Mesh(new PlaneGeometry(2, 2), this.mat));
   }
 
-  /** An element that shows the picture as soon as it exists. */
-  el(key: PicKey, cls = ''): HTMLElement {
+  /** An element that shows the picture as soon as it exists. `soon` lets it jump the queue. */
+  el(key: PicKey, cls = '', soon = false): HTMLElement {
+    if (soon) this.next = key;
     const e = document.createElement('i');
     e.className = `pic ${cls}`;
     this.fill(e, key);
@@ -90,8 +92,8 @@ export class Portraits {
     G.uPop.value = 0;
     G.uSnow.value = 0;
     G.uRim.value.setRGB(0.26, 0.28, 0.36);
-    for (const [key, els] of this.wait) {
-      if (n-- <= 0) break;
+    while (n-- > 0 && this.wait.size) {
+      const key: string = this.next && this.wait.has(this.next) ? this.next : this.wait.keys().next().value!, els = this.wait.get(key)!;
       this.wait.delete(key);
       const url = this.shoot(key as PicKey);
       this.done.set(key, url);
@@ -146,8 +148,11 @@ export class Portraits {
       build = rooster;
       turn = 0.7;
     }
-    const k = new Kit();
+    // Portraits are large, so they are always made in full detail.
+    const k = new Kit(), fine = Kit.detail;
+    Kit.detail = 1;
     build(k);
+    Kit.detail = fine;
     const geo = k.build(), c = new Cast();
     this.scene.remove(this.cast.group);
     this.cast.dispose();

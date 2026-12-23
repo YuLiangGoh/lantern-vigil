@@ -416,7 +416,7 @@ export class Menus {
               host.tick('tap');
               draw();
             } } }, host.pics.el(`foe:${k}`)))),
-            h('div', { class: 'page' }, h('div', { class: `stand${known ? '' : ' off'}` }, host.pics.el(`foe:${foe}`)), h('div', { class: 'words' }, h('h3', null, known ? tx(d.name) : tr('Not met yet', '还没见过')), known ? h('p', null, tx(d.desc)) : h('p', null, tr('It will be written down once you have seen it.', '见过之后，这里就会记上一笔。'))),
+            h('div', { class: 'page' }, h('div', { class: `stand${known ? '' : ' off'}` }, host.pics.el(`foe:${foe}`, '', true)), h('div', { class: 'words' }, h('h3', null, known ? tx(d.name) : tr('Not met yet', '还没见过')), known ? h('p', null, tx(d.desc)) : h('p', null, tr('It will be written down once you have seen it.', '见过之后，这里就会记上一笔。'))),
               known ? h('ul', null, d.traits.map((t) => h('li', null, tx(t)))) : null,
               known ? h('div', { class: 'rows' }, foeRows(foe).map((r) => h('div', { class: 'row' }, icon(r.icon), h('span', null, r.label), h('b', null, r.now)))) : null)));
         } else if (tab === 'towers') {
@@ -462,13 +462,27 @@ export class Menus {
       })),
       h('div', { class: 'totals' }, ([[tr('Nights won', '守住的夜晚'), t.won], [tr('Enemies sent home', '送走的敌人'), t.kills], [tr('Posts lit', '点亮的灯柱'), t.posts], [tr('Towers built', '建过的塔'), t.built], [tr('Bosses', '首领'), t.bosses], [tr('Hours on watch', '守夜小时'), Math.round(t.time / 360) / 10]] as [string, number][]).map(([l, n]) => h('div', null, h('b', null, num(n) === '0' && n > 0 ? String(n) : n % 1 ? String(n) : num(n)), h('span', null, l))))));
   }
-  /** A line at the top of the screen when a seal is earned. */
+  /** A line at the top of the screen when a seal is earned. Several at once are shown one after another. */
   stamp(f: Feat): void {
+    this.stamps.push(f);
+    if (this.stamps.length === 1) this.nextStamp();
+  }
+  private stamps: Feat[] = [];
+  private nextStamp(): void {
+    const f = this.stamps[0];
+    if (!f) return;
     const el = h('div', { class: 'stamp frame-paper' }, h('i', { class: 'seal brush' }, f.mark), h('div', null, h('small', null, tr('A new seal', '新印章')), h('b', null, tx(f.name))));
     this.root.append(el);
     this.host.tick('card');
-    setTimeout(() => el.classList.add('out'), 4200);
-    setTimeout(() => el.remove(), 4700);
+    const leave = (): void => {
+      el.classList.add('out');
+      setTimeout(() => {
+        el.remove();
+        this.stamps.shift();
+        this.nextStamp();
+      }, 420);
+    };
+    setTimeout(() => setTimeout(leave, this.stamps.length > 1 ? 0 : 1700), 2300);
   }
 
   // Today -------------------------------------------------------------------
@@ -551,6 +565,7 @@ export class Menus {
         }),
         pick(tr('Picture', '画质'), s.quality, [['auto', tr('Auto', '自动')], ['low', tr('Low', '低')], ['medium', tr('Medium', '中')], ['high', tr('High', '高')]], (v) => {
           s.quality = v;
+          s.weak = 0;
           host.store.now();
           host.tick('tap');
           close();

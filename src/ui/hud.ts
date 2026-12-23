@@ -70,7 +70,8 @@ export class Hud implements Listener {
   private nextTxt = h('span');
   private nextWave = -1;
   /** The corners that belong to the hero, the powers and the next wave: left, top, right. */
-  private taken: [number, number, number][] = [];
+  /** Panels along the top and the bottom, which markers on the map must not cover. */
+  private taken: { top: DOMRect[]; low: DOMRect[] } = { top: [], low: [] };
   private takenT = 0;
   private low = h('div', { class: 'low' });
   private gongs: { road: number; el: HTMLElement; btn: HTMLButtonElement; left: HTMLElement; list: HTMLElement }[] = [];
@@ -614,7 +615,8 @@ export class Hud implements Listener {
     const W = innerWidth, H = innerHeight, e = this.em, m = 2.9 * e;
     if (this.takenT-- <= 0) {
       this.takenT = 30;
-      this.taken = [this.low, this.next].map((q) => [q.offsetLeft, q.offsetTop, q.offsetLeft + q.offsetWidth]);
+      const at = (q: Element): DOMRect => q.getBoundingClientRect();
+      this.taken = { top: [...this.root.querySelectorAll('.purse, .dial, .tools')].map(at), low: [this.low, this.next].map(at) };
     }
     for (const g of this.gongs) {
       const p = S.paths[g.road]!;
@@ -627,7 +629,9 @@ export class Hud implements Listener {
       }
       x = clamp(x, m, W - m);
       y = clamp(y, m + 3.4 * e, H - m - 2 * e);
-      for (const [l, t, r] of this.taken) if (x > l - 2.2 * e && x < r + 2.2 * e) y = Math.min(y, t - 2.7 * e);
+      const over = (r: DOMRect): boolean => x > r.left - 2.2 * e && x < r.right + 2.2 * e;
+      for (const r of this.taken.top) if (over(r)) y = Math.max(y, r.bottom + 2.4 * e);
+      for (const r of this.taken.low) if (over(r)) y = Math.min(y, r.top - 2.7 * e);
       css(g.el, 'transform', `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`);
       css(g.btn, '--p', first ? '1' : clamp(1 - s.nextT / s.nextOf, 0, 1).toFixed(3));
       flag(g.el, 'first', first);
@@ -708,6 +712,7 @@ export class Hud implements Listener {
   private drawBoss(): void {
     const { n } = this, b = this.bossId ? n.sim.enemy(this.bossId) : undefined;
     flag(this.boss, 'on', b !== undefined);
+    flag(this.root, 'bossy', b !== undefined);
     if (!b) {
       this.bossId = n.s.enemies.find((e) => ENEMIES[e.k].boss && !e.made && !e.dead)?.id ?? 0;
       return;

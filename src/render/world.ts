@@ -52,7 +52,7 @@ export class World {
   constructor(level: LevelDef, quality: Quality) {
     this.level = level;
     this.quality = quality;
-    this.land = new Land(level);
+    this.land = new Land(level, { low: 0.045, medium: 0.03, high: 0.015 }[quality]);
     this.group.add(this.land.group);
     const snowy = level.biome === 'snow';
     G.uSnow.value = snowy ? 1 : 0;
@@ -246,9 +246,16 @@ export class World {
     };
     add(k.build(), spots, cols);
     if (fs.length) {
-      const f = new Kit();
-      f.cyl(0.012, 0.012, 0.3, '#5f8a3c', { at: [0, 0.14, 0], seg: 3, sway: 0.06 });
-      for (let i = 0; i < 5; i++) f.ball(0.045, '#ffffff', { at: [Math.cos(i * 1.257) * 0.06, 0.31, Math.sin(i * 1.257) * 0.06], s: [1, 0.5, 1], seg: 5, sway: 0.06, grad: [0.9, 1.1] });
+      // A stalk and five petals, each a small diamond that dips in the middle.
+      const f = new Kit(), fp: number[] = [], fn: number[] = [], ft: number[] = [], q = 0.012;
+      f.mesh([-q, 0, q, q, 0, q, 0, 0.3, 0, q, 0, -q, -q, 0, -q, 0, 0.3, 0], [0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 1, -1, 0, 1, -1, 0, 1, 0], [0, 1, 2, 3, 4, 5], '#5f8a3c', { sway: 0.06 });
+      for (let i = 0; i < 5; i++) {
+        const a = i * 1.257, c = Math.cos(a), s = Math.sin(a), b = fp.length / 3;
+        fp.push(0, 0, 0, c * 0.075 - s * 0.05, 0.026, s * 0.075 + c * 0.05, c * 0.125, 0.012, s * 0.125, c * 0.075 + s * 0.05, 0.026, s * 0.075 - c * 0.05);
+        for (let k = 0; k < 4; k++) fn.push(c * 0.35, 1, s * 0.35);
+        ft.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      }
+      f.mesh(fp, fn, ft, '#ffffff', { at: [0, 0.3, 0], sway: 0.06, grad: [0.8, 1.1] });
       add(f.build(), fs, fc);
     }
   }
@@ -324,9 +331,15 @@ export class World {
   /** Rolls of cloud lapping at the foot of the cliffs, as in old scroll paintings. */
   private banks(): Mesh {
     const k = new Kit(), rng = new Rng(this.level.scenery.seed + 900);
-    for (let i = 0; i < 15; i++) {
+    // Nobody ever sees them from below, so the balls have no underside.
+    const rows = this.quality === 'high' ? 5 : 4, cap: [number, number, number, number][] = [];
+    for (let i = 0; i <= rows; i++) {
+      const b = lerp(-0.55, Math.PI / 2, i / rows), c = i === rows ? 0 : Math.cos(b), s = Math.sin(b);
+      cap.push([c, s, c, s]);
+    }
+    for (let i = 0; i < { low: 11, medium: 13, high: 15 }[this.quality]; i++) {
       const a = i * 2.4, d = i === 0 ? 0 : 0.42 + 0.82 * Math.sqrt(i / 15), r = i === 0 ? 0.72 : (0.62 - 0.3 * (i / 15)) * (0.8 + 0.4 * hash(i, 5));
-      k.ball(r, '#ffffff', { at: [Math.cos(a) * d * 1.5, r * 0.25 + 0.16 * (1 - d) , Math.sin(a) * d * 0.82], s: [1.12, 0.84, 1], seg: 12 });
+      k.spin(cap, '#ffffff', { at: [Math.cos(a) * d * 1.5, r * 0.25 + 0.16 * (1 - d) , Math.sin(a) * d * 0.82], s: [1.12 * r, 0.84 * r, r], seg: 12 });
     }
     const n = 64, mat = new ShaderMaterial({
       uniforms: { uA: G.uCloudA, uB: G.uCloudB, uMist: G.uMist, uSunDir: G.uSunDir, uTime: G.uTime },

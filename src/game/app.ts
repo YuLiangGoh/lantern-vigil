@@ -32,10 +32,21 @@ interface Start {
 }
 const still = matchMedia('(prefers-reduced-motion: reduce)'), shape = (): number => innerWidth / innerHeight;
 
-const guess = (): Quality => {
-  const mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 8, touch = matchMedia('(pointer: coarse)').matches;
-  if (mem <= 3 || (navigator.hardwareConcurrency ?? 8) <= 4) return touch ? 'low' : 'medium';
-  return touch ? 'medium' : 'high';
+/** Name of the graphics chip, as far as the browser tells. */
+const chip = (): string => {
+  const gl = document.createElement('canvas').getContext('webgl2'), x = gl?.getExtension('WEBGL_debug_renderer_info');
+  const name = gl ? String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : '';
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return name;
+};
+/** Picture quality for this device. `weak` is how often it was too slow for the first guess. */
+const guess = (weak: number): Quality => {
+  const name = chip(), mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
+  let n = matchMedia('(pointer: coarse)').matches ? 1 : 2;
+  if (/swiftshader|llvmpipe|software|basic render/i.test(name)) n = 0;
+  else if (/intel(?!.*\barc\b)|radeon\(tm\) graphics|adreno \(tm\) [1-5]\d\d|mali-(t|4|g[357][12]\b)|powervr/i.test(name)) n--;
+  if (!/apple/i.test(name) && (mem <= 3 || (navigator.hardwareConcurrency ?? 8) <= 4)) n--;
+  return (['low', 'medium', 'high'] as const)[Math.max(0, n - weak)]!;
 };
 
 /** The whole game: one running picture, the panels over it, and what happens between the nights. */
@@ -70,9 +81,15 @@ export class App implements HudHost, InputHost, MenuHost {
     if (!s.langSet) s.lang = /^zh/i.test(navigator.language) ? 'zh' : 'en';
     setLang(s.lang);
     document.documentElement.lang = s.lang === 'zh' ? 'zh-Hans' : 'en';
-    this.quality = s.quality === 'auto' ? guess() : s.quality;
+    this.quality = s.quality === 'auto' ? guess(s.weak) : s.quality;
     paintFrames();
     this.stage = new Stage(view, this.quality);
+    this.stage.speed.weak = () => {
+      const now = this.store.d.settings;
+      if (now.quality !== 'auto' || this.quality === 'low') return;
+      now.weak++;
+      this.store.save();
+    };
     this.pics = new Portraits(this.stage.renderer);
     this.menus = new Menus(this);
     this.keeper.onFeat = (f) => {

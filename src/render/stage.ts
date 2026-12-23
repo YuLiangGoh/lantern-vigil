@@ -3,8 +3,10 @@ import { damp } from '../core/math.ts';
 import type { Biome } from '../data/types.ts';
 import { CameraRig } from './camera.ts';
 import { G } from './globals.ts';
+import { Kit } from './kit.ts';
 import { lookAt, makeLook, moonlit } from './hours.ts';
 import { LightMap } from './lightmap.ts';
+import { Pace } from './pace.ts';
 import { Post } from './post.ts';
 import { Sky } from './sky.ts';
 import { makeNoise } from './textures.ts';
@@ -12,6 +14,9 @@ import { makeNoise } from './textures.ts';
 export type Quality = 'low' | 'medium' | 'high';
 const PIXELS: Record<Quality, number> = { low: 1.1e6, medium: 2.4e6, high: 5e6 };
 const RATIO: Record<Quality, number> = { low: 1.25, medium: 1.75, high: 2 };
+/** How finely models are made, and the shortest time between two shadow pictures. */
+const DETAIL: Record<Quality, number> = { low: 0.6, medium: 0.8, high: 1 };
+const SHADE: Record<Quality, number> = { low: 0.028, medium: 0.028, high: 0.0125 };
 
 const DEG = Math.PI / 180;
 
@@ -31,10 +36,7 @@ export class Stage {
   moon = 0;
   biome: Biome = 'village';
   quality: Quality;
-  /** Falls when frames take too long, so weak devices stay smooth. */
-  private scale = 1;
-  private slow = 0;
-  private fast = 0;
+  readonly speed = new Pace();
   w = 1;
   h = 1;
   private canvas: HTMLCanvasElement;
@@ -46,8 +48,10 @@ export class Stage {
     this.renderer.autoClear = true;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    Kit.detail = DETAIL[quality];
     this.renderer.info.autoReset = false;
-    this.post = new Post(quality === 'low' ? 0 : 4);
+    this.post = quality === 'low' ? new Post(0, 4) : new Post(4, 5);
     G.uNoise.value = makeNoise();
     this.sun.castShadow = true;
     const size = quality === 'high' ? 3072 : quality === 'medium' ? 2048 : 1280;
@@ -70,7 +74,7 @@ export class Stage {
     this.w = w;
     this.h = h;
     const dpr = Math.min(window.devicePixelRatio || 1, RATIO[this.quality]);
-    const ratio = Math.min(dpr, Math.sqrt(PIXELS[this.quality] / (w * h))) * this.scale;
+    const ratio = Math.min(dpr, Math.sqrt(PIXELS[this.quality] / (w * h))) * this.speed.scale;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.canvas.style.width = `${w}px`;
@@ -132,6 +136,7 @@ export class Stage {
     while (n < rings.length) rings[n++]!.w = 0;
   }
 
+  private shade = 1;
   /** Lights must be filled in (between `lights.begin()` and here) before calling this. */
   render(dt: number): void {
     G.uTime.value += dt;
@@ -139,6 +144,11 @@ export class Stage {
     G.uVeil.value = damp(G.uVeil.value, this.rig.flying ? 0 : 1, 4, dt);
     this.bend(dt);
     this.setLight();
+    this.shade += dt;
+    if (this.shade >= SHADE[this.quality]) {
+      this.shade = 0;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.renderer.info.reset();
     this.lights.render(this.renderer);
     this.renderer.setClearColor(this.tmp.copy(this.look.mist), 1);
@@ -148,17 +158,8 @@ export class Stage {
     this.post.render(this.renderer);
   }
 
-  /** Feed real frame times here. Lowers the resolution a step at a time if the device can't keep up. */
+  /** Feed real frame times here. The picture gets smaller when the device can't keep up. */
   pace(dt: number): void {
-    if (dt > 0.25) return;
-    if (dt > 1 / 38) this.slow++;
-    else this.slow = Math.max(0, this.slow - 0.5);
-    if (dt < 1 / 55) this.fast++;
-    else this.fast = 0;
-    if (this.slow > 45 && this.scale > 0.55) {
-      this.scale = Math.max(0.55, this.scale - 0.12);
-      this.slow = 0;
-      this.resize(this.w, this.h);
-    }
+    if (this.speed.feed(dt)) this.resize(this.w, this.h);
   }
 }

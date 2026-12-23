@@ -20,11 +20,13 @@ export class Post {
   };
   /** Shock waves that bend the picture: middle (0..1), radius in screen heights, strength. */
   readonly rings = [new Vector4(), new Vector4(), new Vector4()];
-  private levels = 5;
+  /** How many times the picture is halved for the glow. */
+  private levels: number;
   private samples: number;
 
-  constructor(samples: number) {
+  constructor(samples: number, levels: number) {
     this.samples = samples;
+    this.levels = levels;
     this.main = this.rt(4, 4, true);
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));

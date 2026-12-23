@@ -43,6 +43,15 @@ export const lin = (hex: string): readonly [number, number, number] => {
  * Shapes are cheap: corners are softened by blending normals across a thin bevel, not by adding triangles.
  */
 export class Kit {
+  /** 1 is full detail. Below that everything made is simpler, for weak devices where figures are small anyway. */
+  static detail = 1;
+  /** Segments of a round shape. Shapes with few sides keep them all. */
+  private static segs(n: number, min: number): number {
+    return n <= min ? n : Math.max(min, Math.round(n * Kit.detail));
+  }
+  private static get plain(): boolean {
+    return Kit.detail < 0.7;
+  }
   private pos: number[] = [];
   private nor: number[] = [];
   private col: number[] = [];
@@ -137,7 +146,7 @@ export class Kit {
 
   /** A box with softened edges, centred on its middle. `b` is the bevel; `tx`/`tz` narrow the top. */
   box(w: number, h: number, d: number, color: string, o: Opt & { b?: number; tx?: number; tz?: number } = {}): this {
-    const b = Math.min(o.b ?? 0.04, w / 2.05, h / 2.05, d / 2.05);
+    const b = Kit.plain ? 0 : Math.min(o.b ?? 0.04, w / 2.05, h / 2.05, d / 2.05);
     const p: number[] = [], n: number[] = [], t: number[] = [];
     const tx = o.tx ?? 1, tz = o.tz ?? 1;
     const hw = w / 2, hh = h / 2, hd = d / 2;
@@ -164,6 +173,7 @@ export class Kit {
     quad(id[0]![1]!, id[1]![1]!, id[5]![1]!, id[4]![1]!);
     quad(id[4]![2]!, id[5]![2]!, id[7]![2]!, id[6]![2]!);
     quad(id[0]![2]!, id[2]![2]!, id[3]![2]!, id[1]![2]!);
+    if (!b) return this.mesh(p, n, t, color, o);
     // Bevels between two faces, along each of the 12 edges.
     const edge = (c0: number, c1: number, a: number, a2: number): void => {
       const A = id[c0]![a]!, B = id[c1]![a]!, C = id[c1]![a2]!, D = id[c0]![a2]!;
@@ -191,7 +201,7 @@ export class Kit {
 
   /** Spin a profile round the y axis. Rings are [radius, y, normalR, normalY], listed bottom to top. */
   spin(rings: readonly (readonly [number, number, number, number])[], color: string, o: Opt & { arc?: number } = {}): this {
-    const seg = o.seg ?? 14, arc = o.arc ?? Math.PI * 2;
+    const seg = Kit.segs(o.seg ?? 14, 8), arc = o.arc ?? Math.PI * 2;
     const p: number[] = [], n: number[] = [], t: number[] = [];
     for (const [r, y, nr, ny] of rings) {
       for (let i = 0; i <= seg; i++) {
@@ -202,6 +212,7 @@ export class Kit {
     }
     const w = seg + 1;
     for (let k = 0; k < rings.length - 1; k++) {
+      if (rings[k]![0] === rings[k + 1]![0] && rings[k]![1] === rings[k + 1]![1]) continue;
       for (let i = 0; i < seg; i++) {
         const a = k * w + i, b = a + 1, c = a + w, d = c + 1;
         if (rings[k]![0] > 1e-5) t.push(a, d, b);
@@ -213,10 +224,11 @@ export class Kit {
 
   /** A cylinder or cone standing on its middle, with softened rims. */
   cyl(rTop: number, rBottom: number, h: number, color: string, o: Opt & { b?: number } = {}): this {
-    const b = Math.min(o.b ?? 0.03, h / 2.2, Math.max(rTop, rBottom) / 2.2);
+    const b = Kit.plain ? 0 : Math.min(o.b ?? 0.03, h / 2.2, Math.max(rTop, rBottom) / 2.2);
     const y0 = -h / 2, y1 = h / 2;
     const slope = (rBottom - rTop) / h, l = Math.hypot(1, slope), nr = 1 / l, ny = slope / l;
     const rings: [number, number, number, number][] = [];
+    // With a bevel the shading runs softly round the rim, without one the two rings meet in a sharp edge.
     if (rBottom > 1e-4) rings.push([0, y0, 0, -1], [Math.max(0, rBottom - b), y0, 0, -1], [rBottom, y0 + b, nr, ny]);
     else rings.push([0, y0, nr, ny]);
     if (rTop > 1e-4) rings.push([rTop, y1 - b, nr, ny], [Math.max(0, rTop - b), y1, 0, 1], [0, y1, 0, 1]);
@@ -226,7 +238,7 @@ export class Kit {
 
   /** A ball. Use `s` to squash it. */
   ball(r: number, color: string, o: Opt & { from?: number; to?: number } = {}): this {
-    const seg = o.seg ?? 12, rows = Math.max(4, Math.round(seg * 0.62));
+    const seg = o.seg ?? 12, rows = Math.max(4, Math.round(Kit.segs(seg, 6) * 0.62));
     const from = o.from ?? 0, to = o.to ?? 1;
     const rings: [number, number, number, number][] = [];
     for (let i = 0; i <= rows; i++) {
@@ -239,7 +251,7 @@ export class Kit {
 
   /** A lumpy ball: rocks, bushes, snow, clay. `rough` is how far the surface wanders. */
   blob(r: number, color: string, o: Opt & { rough?: number; seed?: number; f?: number; flat?: boolean } = {}): this {
-    const seg = o.seg ?? 10, rows = Math.max(5, Math.round(seg * 0.6)), rough = o.rough ?? 0.25, sd = o.seed ?? 1, f = o.f ?? 1.6;
+    const seg = Kit.segs(o.seg ?? 10, 7), rows = Math.max(Kit.plain ? 4 : 5, Math.round(seg * 0.6)), rough = o.rough ?? 0.25, sd = o.seed ?? 1, f = o.f ?? 1.6;
     const p: number[] = [], t: number[] = [];
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= seg; i++) {
       const b = (j / rows) * Math.PI, a = ((i % seg) / seg) * Math.PI * 2;
@@ -279,7 +291,9 @@ export class Kit {
 
   /** Leaves scattered over a ball, shaded as if they were the ball. Soft from afar, crisp at the edge. */
   leaves(r: number, count: number, color: string, o: Opt & { seed?: number; size?: number; long?: number; hang?: number } = {}): this {
-    const sd = o.seed ?? 1, size = o.size ?? 0.16, long = o.long ?? 1.5;
+    // Fewer leaves have to be bigger to cover as much.
+    count = Math.max(Math.min(count, 6), Math.round(count * Kit.detail));
+    const sd = o.seed ?? 1, size = (o.size ?? 0.16) / Math.sqrt(Kit.detail), long = o.long ?? 1.5;
     const p: number[] = [], n: number[] = [], t: number[] = [], tint: number[] = [];
     for (let i = 0; i < count; i++) {
       const y = 1 - 2 * ((i + 0.5) / count), a = i * 2.39996 + hash(i, sd) * 0.8, q = Math.sqrt(1 - y * y);
@@ -309,7 +323,7 @@ export class Kit {
 
   /** A pill standing on its middle. `len` is the straight part. */
   pill(r: number, len: number, color: string, o: Opt & { r2?: number } = {}): this {
-    const seg = o.seg ?? 10, rows = 4, r2 = o.r2 ?? r;
+    const seg = o.seg ?? 10, rows = Kit.detail > 0.9 ? 4 : Kit.plain ? 2 : 3, r2 = o.r2 ?? r;
     const rings: [number, number, number, number][] = [];
     for (let i = 0; i <= rows; i++) {
       const a = -Math.PI / 2 + (Math.PI / 2) * (i / rows), c = i === 0 ? 0 : Math.cos(a), s = Math.sin(a);
@@ -333,7 +347,7 @@ export class Kit {
 
   /** A tube through points, thinning from r0 to r1, or following `r(t)`. */
   tube(pts: readonly V3[], r0: number, r1: number, color: string, o: Opt & { r?: (t: number) => number } = {}): this {
-    const seg = o.seg ?? 7;
+    const seg = Kit.segs(o.seg ?? 7, 5);
     const p: number[] = [], n: number[] = [], t: number[] = [];
     const P = pts.map((q) => new Vector3(q[0], q[1], q[2]));
     let side = new Vector3(1, 0, 0);
@@ -374,7 +388,7 @@ export class Kit {
   }
 
   ring(r: number, tube: number, color: string, o: Opt & { arc?: number } = {}): this {
-    const seg = o.seg ?? 18, side = 6, arc = o.arc ?? Math.PI * 2;
+    const seg = Kit.segs(o.seg ?? 18, 9), side = Kit.plain ? 4 : 6, arc = o.arc ?? Math.PI * 2;
     const p: number[] = [], n: number[] = [], t: number[] = [];
     for (let i = 0; i <= seg; i++) {
       const a = (i / seg) * arc, ca = Math.cos(a), sa = Math.sin(a);
@@ -443,8 +457,8 @@ export class Kit {
    * going counter-clockwise seen from above; repeat a point in `top` where a side ends in a ridge corner.
    */
   roof(base: readonly (readonly [number, number])[], top: readonly (readonly [number, number])[], h: number, color: string, o: Opt & { lift?: number; sag?: number; tiles?: number; edge?: string; ridge?: string; thick?: number } = {}): this {
-    const lift = o.lift ?? 0.22, sag = o.sag ?? 1.6, thick = o.thick ?? 0.07, tiles = o.tiles ?? 5;
-    const m = base.length, nv = 6;
+    const lift = o.lift ?? 0.22, sag = o.sag ?? 1.6, thick = o.thick ?? 0.07, tiles = (o.tiles ?? 5) * Kit.detail;
+    const m = base.length, nv = Kit.segs(6, 4);
     const point = (i: number, u: number, v: number): V3 => {
       const A = base[i]!, B = base[(i + 1) % m]!, C = top[i]!, D = top[(i + 1) % m]!;
       const corner = Math.abs(u * 2 - 1);
@@ -462,8 +476,8 @@ export class Kit {
         return [x, y + thick, z];
       }, color, { ...o, grad: [0.92, 1.06], oneSided: true, tint: (u) => (Math.round(u * cols) % 2 ? 0.74 : 1.12) });
       // The underside, and the edge board between them.
-      this.sheet(8, 3, (u, v) => point(i, 1 - u, v), o.edge ?? '#5a2a20', { ...o, grad: [0.7, 0.55], oneSided: true });
-      this.sheet(12, 1, (u, v) => {
+      this.sheet(Kit.segs(8, 4), Kit.segs(3, 2), (u, v) => point(i, 1 - u, v), o.edge ?? '#5a2a20', { ...o, grad: [0.7, 0.55], oneSided: true });
+      this.sheet(Kit.segs(12, 6), 1, (u, v) => {
         const [x, y, z] = point(i, u, 0);
         return [x, y + thick * v, z];
       }, o.edge ?? '#5a2a20', { ...o, grad: [1, 1.1], oneSided: true });
@@ -511,8 +525,9 @@ export class Kit {
     return this.group(o, () => {
       this.cyl(0.012, 0.012, r * 0.7, '#3a2a20', { at: [0, -r * 0.3, 0], seg: 4 });
       const rings: [number, number, number, number][] = [];
-      for (let i = 0; i <= 8; i++) {
-        const a = -Math.PI / 2 + (Math.PI * i) / 8, c = Math.cos(a), s = Math.sin(a);
+      const rows = Kit.segs(8, 5);
+      for (let i = 0; i <= rows; i++) {
+        const a = -Math.PI / 2 + (Math.PI * i) / rows, c = Math.cos(a), s = Math.sin(a);
         rings.push([Math.max(0.001, c * r), s * r * 0.82, c, s]);
       }
       this.spin(rings, color, { at: [0, -r * 1.3, 0], seg: 12, emit: glow, grad: [0.9, 1.05], top: '#ff7a3a' });

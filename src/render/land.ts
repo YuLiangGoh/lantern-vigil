@@ -74,11 +74,14 @@ export class Land {
   private splatData = new Uint8Array(SW * SH * 4);
   hasWater = false;
   readonly decks: Deck[] = [];
+  private rough: number;
   private falls: { x: number; z: number; dx: number; dz: number; w: number }[] = [];
 
   readonly level: LevelDef;
-  constructor(level: LevelDef) {
+  /** `rough`: how far the drawn ground may be from the true height, in map units. */
+  constructor(level: LevelDef, rough = 0.015) {
     this.level = level;
+    this.rough = rough;
     this.palette = PALETTES[level.biome];
     this.roads = level.roads.map((r) => buildPath(r));
     this.fields();
@@ -250,6 +253,55 @@ export class Land {
     this.splat.needsUpdate = true;
   }
 
+  /**
+   * Triangles of the ground, with flat squares of the grid merged. Every square takes in all points that its
+   * neighbours use on the common side, so squares of different size meet without cracks.
+   */
+  private merged(pos: Float32Array): number[] {
+    const used = new Uint8Array(GW * GH), leaves: [number, number, number][] = [], idx: number[] = [];
+    const flat = (i: number, j: number, s: number): boolean => {
+      const a = (j * GW + i) * 3, b = a + s * 3, c = a + s * GW * 3, d = c + s * 3;
+      // Cliffs are far below and in the mist, so they may be rougher.
+      const top = Math.max(pos[a + 1]!, pos[b + 1]!, pos[c + 1]!, pos[d + 1]!), tol = this.rough * (1 + 9 * smooth(-1.2, -4, top) + 15 * smooth(-4, -8, top));
+      for (let v = 0; v <= s; v++) for (let u = 0; u <= s; u++) {
+        const p = ((j + v) * GW + i + u) * 3, x = u / s, z = v / s;
+        for (let k = 0; k < 3; k++) if (Math.abs(lerp(lerp(pos[a + k]!, pos[b + k]!, x), lerp(pos[c + k]!, pos[d + k]!, x), z) - pos[p + k]!) > tol) return false;
+      }
+      return true;
+    };
+    const split = (i: number, j: number, s: number): void => {
+      if (s === 1 || flat(i, j, s)) {
+        const a = j * GW + i, q = [a, a + s, a + s * GW, a + s * GW + s];
+        if (q.every((p) => pos[p * 3 + 1]! < -13)) return;
+        for (const p of q) used[p] = 1;
+        leaves.push([i, j, s]);
+        return;
+      }
+      s /= 2;
+      split(i, j, s);
+      split(i + s, j, s);
+      split(i, j + s, s);
+      split(i + s, j + s, s);
+    };
+    for (let j = 0; j < GH - 1; j += 8) for (let i = 0; i < GW - 1; i += 8) split(i, j, 8);
+    for (const [i, j, s] of leaves) {
+      const a = j * GW + i, rim: number[] = [];
+      const side = (from: number, step: number): void => {
+        for (let k = 0; k < s; k++) if (used[from + k * step]) rim.push(from + k * step);
+      };
+      side(a, GW);
+      side(a + s * GW, 1);
+      side(a + s * GW + s, -GW);
+      side(a + s, -1);
+      if (rim.length === 4) idx.push(rim[0]!, rim[1]!, rim[3]!, rim[3]!, rim[1]!, rim[2]!);
+      else {
+        const mid = a + (s / 2) * GW + s / 2;
+        rim.forEach((p, k) => idx.push(mid, p, rim[(k + 1) % rim.length]!));
+      }
+    }
+    return idx;
+  }
+
   private ground(): Mesh {
     const pos = new Float32Array(GW * GH * 3), nor = new Float32Array(GW * GH * 3), col = new Float32Array(GW * GH * 3).fill(1), ext = new Float32Array(GW * GH * 3);
     const s = this.level.scenery.seed;
@@ -262,21 +314,20 @@ export class Land {
       pos[k + 1] = y;
       pos[k + 2] = z + (noise2(x * 0.8, y * 0.9 + 9, s + 12) - 0.5) * 1.6 * cliff;
     }
-    const idx = new Uint32Array((GW - 1) * (GH - 1) * 6);
-    let n = 0;
+    const idx: number[] = [];
     for (let j = 0; j < GH - 1; j++) for (let i = 0; i < GW - 1; i++) {
       const a = j * GW + i, b = a + 1, c = a + GW, d = c + 1;
-      if (Math.max(this.h[a]!, this.h[b]!, this.h[c]!, this.h[d]!) < -13) continue;
-      idx.set([a, c, b, b, c, d], n);
-      n += 6;
+      idx.push(a, c, b, b, c, d);
     }
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(pos, 3));
     g.setAttribute('normal', new BufferAttribute(nor, 3));
     g.setAttribute('color', new BufferAttribute(col, 3));
     g.setAttribute('aExt', new BufferAttribute(ext, 3));
-    g.setIndex(new BufferAttribute(idx.subarray(0, n), 1));
+    g.setIndex(idx);
+    // Shade with the normals of the full grid, then draw flat places with few triangles.
     g.computeVertexNormals();
+    g.setIndex(this.merged(pos));
     const P = this.palette, c = (hex: string): { value: Color } => ({ value: new Color(hex) });
     const style = {
       rim: 0.35,

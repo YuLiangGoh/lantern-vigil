@@ -89,7 +89,7 @@ export const pace = (v: number): string => (v < 0.7 ? tr('Slow', '慢') : v < 1.
 export const foeRows = (k: EnemyId): Row[] => {
   const e = ENEMIES[k];
   return [
-    { icon: 'heart', label: tr('Health', '生命'), now: String(e.hp) },
+    { icon: 'heart', label: tr('Health', '生命'), now: num(e.hp) },
     { icon: 'shield', label: tr('Armor', '护甲'), now: grade(e.armor) },
     { icon: 'bolt', label: tr('Magic resist', '法抗'), now: grade(e.resist) },
     { icon: 'foot', label: tr('Speed', '速度'), now: pace(e.speed) },

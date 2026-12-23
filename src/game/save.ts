@@ -11,6 +11,8 @@ export interface Settings {
   /** Whether the language was chosen by hand. */
   langSet: boolean;
   quality: 'auto' | 'low' | 'medium' | 'high';
+  /** Steps that 'auto' stays below its first guess, because this device was too slow for it. */
+  weak: number;
   music: number;
   sound: number;
   shake: boolean;
@@ -62,7 +64,7 @@ export interface SaveData {
 
 const fresh = (): SaveData => ({
   v: 1,
-  settings: { lang: 'en', langSet: false, quality: 'auto', music: 0.7, sound: 0.8, shake: true, hints: true, autoPause: true },
+  settings: { lang: 'en', langSet: false, quality: 'auto', weak: 0, music: 0.7, sound: 0.8, shake: true, hints: true, autoPause: true },
   levels: {}, perks: BRANCHES.map(() => 0), hero: 'mei', diff: 'normal', seen: [], told: [], feats: {},
   totals: { kills: 0, posts: 0, built: 0, nights: 0, won: 0, rewinds: 0, bosses: 0, clean: 0, sealed: 0, sunburnt: 0, time: 0 },
   daily: {}, wonWith: [], masters: [], resume: null,
@@ -74,6 +76,7 @@ const mend = (raw: unknown): SaveData => {
   if (!raw || typeof raw !== 'object') return d;
   const r = raw as Partial<SaveData>;
   Object.assign(d.settings, r.settings);
+  d.settings.weak = Math.min(2, Math.max(0, Number(d.settings.weak) || 0));
   Object.assign(d.totals, r.totals);
   if (r.levels && typeof r.levels === 'object') d.levels = r.levels;
   if (Array.isArray(r.perks)) d.perks = d.perks.map((_, i) => Math.min(5, Math.max(0, Number(r.perks![i]) || 0)));
@@ -151,7 +154,10 @@ export class Store {
       const bytes = Uint8Array.from(atob(t.slice(4)), (c) => c.charCodeAt(0));
       const raw = JSON.parse(new TextDecoder().decode(bytes)) as SaveData;
       if (raw.v !== 1) return false;
+      // Picture quality belongs to the device, not to the player.
+      const { quality, weak } = this.d.settings;
       this.d = mend(raw);
+      Object.assign(this.d.settings, { quality, weak });
       this.now();
       return true;
     } catch {

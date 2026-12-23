@@ -146,7 +146,7 @@
 .lamp-btn .body::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: repeating-linear-gradient(90deg, transparent 0 .62em, rgba(40, 6, 4, .22) .62em .7em); }
 .lamp-btn .pic { position: absolute; inset: 7% 11%; z-index: 1; filter: saturate(.4) brightness(.62); }
 .lamp-btn .left { position: absolute; inset: 0; display: grid; place-items: center; font: 1.75em/1 var(--fd); color: #fff; text-shadow: 0 0 .3em #000, 0 0 .3em #000; z-index: 2; }
-.lamp-btn .name { top: 6em; }
+.lamp-btn .name { top: 6.45em; }
 .lamp-btn.ready .body { background: linear-gradient(90deg, #a82a1c, #ff8a4c 50%, #a82a1c); box-shadow: 0 0 0 .1em #ffd98a, 0 0 1.3em rgba(255, 128, 50, .75); }
 .lamp-btn.ready .fill { opacity: 0; }
 .lamp-btn.ready .pic { filter: drop-shadow(0 .12em .15em rgba(70, 10, 0, .6)); }
@@ -345,7 +345,9 @@ kbd { position: absolute; font: .82em/1.35 var(--fd); min-width: 1.35em; text-al
 
 /* Narrow and tall */
 @media (max-aspect-ratio: 92/100) {
-  .purse { left: 50%; top: calc(6.6em + var(--st)); translate: -50% 0; }
+  /* A boss's health bar goes under the clock, and what stands there moves down. */
+  .bossy { --down: 2.6em; }
+  .purse { left: 50%; top: calc(6.6em + var(--down, 0em) + var(--st)); translate: -50% 0; transition: top .3s; }
   .dial { width: 19em; margin-left: -9.5em; left: 38%; }
   .arc { height: 6.333em; }
   .what { margin-top: -4em; height: 4em; }
@@ -356,8 +358,9 @@ kbd { position: absolute; font: .82em/1.35 var(--fd); min-width: 1.35em; text-al
   .hud .next { bottom: calc(8.2em + var(--sb)); right: .6em; padding: .4em .5em .5em; max-width: 50vw; }
   .hud .next .top { font-size: .9em; }
   #ui .next .call { font-size: 1em; }
-  .hint, .aimtip { left: 50%; bottom: auto; top: calc(10.4em + var(--st)); width: max-content; }
-  .toasts { left: 50%; translate: -50% 0; top: calc(10.6em + var(--st)); justify-items: center; max-width: 94vw; }
+  .hint, .aimtip { left: 50%; bottom: auto; top: calc(10.4em + var(--down, 0em) + var(--st)); width: max-content; }
+  .toasts { left: .6em; top: calc(10.6em + var(--down, 0em) + var(--st)); justify-items: start; max-width: 60vw; }
+  .dial .boss { width: 18em; }
   .ringed .hint, .ringed .toasts { display: none; }
   .look { bottom: calc(8.4em + var(--sb)); max-width: 94vw; }
   .shout b { font-size: 1.9em; }
@@ -366,8 +369,10 @@ kbd { position: absolute; font: .82em/1.35 var(--fd); min-width: 1.35em; text-al
   .rewind { top: calc(8em + var(--st)); }
   .card { width: 21em; max-width: 94vw; }
   .cutin { bottom: 17em; width: 26em; max-width: 96vw; }
+  .cutin.foe { top: 30%; }
 }
 /* A phone on its side: the powers take up the left, so the middle is further right. */
+@media (max-height: 520px) and (min-aspect-ratio: 92/100) and (max-width: 800px) { .toasts { left: calc(.7em + var(--sl)); top: calc(4.4em + var(--st)); } }
 @media (max-height: 520px) and (min-aspect-ratio: 92/100) { .look, .hint, .aimtip { left: 58.8%; } .look { max-width: 25em; } }
 @media (prefers-reduced-motion: reduce) { .ult.ready, .gong.first .disc, .gong.soon .disc, .next .call.first, .cutin .rays, .cutin .who, .cutin .txt { animation: none !important; } }
 
