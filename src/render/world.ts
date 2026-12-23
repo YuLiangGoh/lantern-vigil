@@ -1,0 +1,340 @@
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, Points, Quaternion, ShaderMaterial, Vector3, type Material } from 'three';
+import { dist, fbm, hash, lerp, noise2, smooth } from '../core/math.ts';
+import { Rng } from '../core/rng.ts';
+import type { Biome, LevelDef, PropKind } from '../data/types.ts';
+import { G } from './globals.ts';
+import { earcut, Kit } from './kit.ts';
+import { Land } from './land.ts';
+import { lit, litDepth } from './materials.ts';
+import { buildProp, bush, pine, rock } from './models/props.ts';
+import type { Quality } from './stage.ts';
+
+const Y = new Vector3(0, 1, 0);
+
+interface Wild {
+  kind: string;
+  tall: number;
+  gap: number;
+  weight: number;
+}
+
+/** What grows by itself in each land. */
+const WILD: Record<Biome, Wild[]> = {
+  village: [{ kind: 'pine', tall: 3.2, gap: 1.7, weight: 5 }, { kind: 'bush', tall: 0.7, gap: 1.0, weight: 6 }, { kind: 'rock', tall: 0.6, gap: 1.1, weight: 3 }],
+  river: [{ kind: 'pine', tall: 3.2, gap: 1.7, weight: 3 }, { kind: 'bush', tall: 0.7, gap: 1.0, weight: 6 }, { kind: 'rock', tall: 0.6, gap: 1.1, weight: 3 }],
+  desert: [{ kind: 'rock', tall: 0.6, gap: 1.2, weight: 6 }, { kind: 'bush', tall: 0.7, gap: 1.2, weight: 3 }],
+  snow: [{ kind: 'pine', tall: 3.2, gap: 1.6, weight: 7 }, { kind: 'rock', tall: 0.6, gap: 1.1, weight: 4 }],
+};
+
+/** Builds and owns everything about a level that doesn't change during the battle. */
+export class World {
+  readonly group = new Group();
+  readonly land: Land;
+  private mats: Material[] = [];
+  private quality: Quality;
+  readonly level: LevelDef;
+
+  constructor(level: LevelDef, quality: Quality) {
+    this.level = level;
+    this.quality = quality;
+    this.land = new Land(level);
+    this.group.add(this.land.group);
+    const snowy = level.biome === 'snow';
+    const still = lit({ snowy });
+    const depth = litDepth();
+    this.mats.push(still, depth);
+
+    const kit = new Kit(), pools: { pts: [number, number][]; y: number; m: Matrix4 }[] = [];
+    const rng = new Rng(level.scenery.seed * 7919);
+    const taken: [number, number, number][] = [];
+    for (const p of level.plots) taken.push([p[0], p[1], 1.7]);
+    for (const p of level.posts) taken.push([p[0], p[1], 0.7]);
+    (level.scenery.props ?? []).forEach((p, i) => {
+      const y = this.land.heightAt(p.x, p.y), s = p.s ?? 1;
+      const at = { at: [p.x, y, p.y] as const, rot: [0, -(p.r ?? 0), 0] as const, s };
+      let shade = 0;
+      kit.group(at, () => {
+        shade = buildProp(kit, p.k, p.v ?? i, (pts, py) => pools.push({ pts, y: py, m: new Matrix4().compose(new Vector3(p.x, y, p.y), new Quaternion().setFromAxisAngle(Y, -(p.r ?? 0)), new Vector3(s, s, s)) }));
+      });
+      const foot = FOOT[p.k] ?? 1;
+      taken.push([p.x, p.y, foot * s]);
+      if (shade > 0) this.land.ground0(p.x, p.y, shade * s * 1.25, 0.72);
+      if (p.k === 'house' || p.k === 'shop' || p.k === 'stall' || p.k === 'well') this.land.tread(p.x, p.y, foot * s * 1.5, 0.9);
+    });
+    for (const p of level.plots) {
+      this.land.tread(p[0], p[1], 2.1);
+      this.land.ground0(p[0], p[1], 1.7, 0.5);
+    }
+    this.scatter(rng, taken, still, depth);
+    const mesh = new Mesh(kit.build(), still);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.customDepthMaterial = depth;
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+    if (pools.length) this.group.add(this.pools(pools));
+    this.group.add(this.peaks());
+    this.grass(rng, taken, snowy);
+    this.air();
+    this.land.finish();
+  }
+
+  /** Trees, bushes and rocks wherever the map leaves room, never in front of the road. */
+  private scatter(rng: Rng, taken: [number, number, number][], mat: Material, depth: Material): void {
+    const { land, level } = this, biome = level.biome, wild = level.scenery.wild ?? 1;
+    const kinds = WILD[biome], total = kinds.reduce((s, k) => s + k.weight, 0);
+    const spots = new Map<string, { x: number; z: number; y: number; s: number; r: number }[]>();
+    const tries = 2600 * wild;
+    for (let i = 0; i < tries; i++) {
+      const x = rng.range(-24, 24), z = rng.range(-16, 15.5);
+      let w = rng.next() * total, k = kinds[0]!;
+      for (const c of kinds) {
+        w -= c.weight;
+        if (w <= 0) {
+          k = c;
+          break;
+        }
+      }
+      // Woods gather in patches and near the rim.
+      const rim = land.inland(x, z);
+      if (rim < 0.45) continue;
+      const patch = fbm(x * 0.17 + 3, z * 0.17 + 8, 3, level.scenery.seed + 50) + smooth(5, 1, rim) * 0.24;
+      if (patch < (k.tall > 1 ? 0.56 : 0.5) && rng.next() > 0.09) continue;
+      const rd = land.roadDist(x, z);
+      // Something tall south of the road would hide it from the camera.
+      const clear = k.tall > 1 ? 1.9 : 1.45;
+      if (rd < clear) continue;
+      if (k.tall > 1 && (land.roadDist(x, z - 1.5) < 1.25 || land.roadDist(x, z - 2.4) < 1.0)) continue;
+      if (land.waterDist(x, z) < 0.5) continue;
+      const y = land.heightAt(x, z);
+      if (y < -0.7) continue;
+      if (Math.abs(land.heightAt(x + 0.5, z) - y) > 0.45) continue;
+      const room = k.gap * 0.5;
+      if (taken.some(([a, b, r]) => dist(a, b, x, z) < r + room || (k.tall > 1 && r > 1.2 && Math.abs(a - x) < r && z - b > 0 && z - b < r + 2.2))) continue;
+      taken.push([x, z, room]);
+      const v = Math.floor(rng.next() * 3), key = `${k.kind}:${v}`;
+      if (!spots.has(key)) spots.set(key, []);
+      const s = k.kind === 'rock' ? rng.range(0.55, 1.35) : rng.range(0.78, 1.2);
+      spots.get(key)!.push({ x, z, y, s, r: rng.range(0, 6.28) });
+      land.ground0(x, z, (k.tall > 1 ? 1.35 : 0.75) * s, k.tall > 1 ? 0.6 : 0.5);
+    }
+    const m = new Matrix4(), q = new Quaternion(), tint = new Color();
+    for (const [key, list] of spots) {
+      const [kind, vs] = key.split(':') as [string, string], v = Number(vs), k = new Kit();
+      if (kind === 'pine') pine(k, v + (biome === 'snow' ? 10 : 0));
+      else if (kind === 'bush') {
+        const [a, b] = biome === 'desert' ? ['#8f8446', '#c4ae62'] : biome === 'river' ? ['#3f7350', '#79a860'] : ['#4b7c3c', '#9bbb52'];
+        bush(k, v, a!, b!);
+      }
+      else rock(k, v, biome === 'desert' ? '#d9a673' : biome === 'snow' ? '#e6eefb' : '#8f9a6a', biome === 'desert' ? '#a9704a' : biome === 'snow' ? '#7f879c' : '#8b8378');
+      const inst = new InstancedMesh(k.build(), mat, list.length);
+      list.forEach((p, i) => {
+        m.compose(new Vector3(p.x, p.y - 0.05, p.z), q.setFromAxisAngle(Y, p.r), new Vector3(p.s, p.s * (0.92 + 0.16 * hash(i, 3)), p.s));
+        inst.setMatrixAt(i, m);
+        const t = 0.88 + 0.24 * hash(i, 9);
+        inst.setColorAt(i, tint.setRGB(t * (0.96 + 0.1 * hash(i, 4)), t, t * 0.96));
+      });
+      inst.castShadow = inst.receiveShadow = true;
+      inst.customDepthMaterial = depth;
+      inst.frustumCulled = false;
+      this.group.add(inst);
+    }
+  }
+
+  private grass(rng: Rng, taken: [number, number, number][], snowy: boolean): void {
+    const { land, level } = this, P = land.palette;
+    const count = { low: 2200, medium: 6500, high: 13000 }[this.quality] * (level.biome === 'desert' ? 0.22 : level.biome === 'snow' ? 0.3 : 1);
+    const k = new Kit(), p: number[] = [], n: number[] = [], t: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.05 + 0.3, c = Math.cos(a), s = Math.sin(a), l = 0.09 + 0.05 * hash(i, 1), h = 0.24 + 0.14 * hash(i, 2), w = 0.028;
+      const b = p.length / 3, ox = c * 0.05, oz = s * 0.05;
+      p.push(ox - s * w, -0.03, oz + c * w, ox + s * w, -0.03, oz - c * w, ox + c * l, h, oz + s * l);
+      for (let q = 0; q < 3; q++) n.push(c * 0.2, 1, s * 0.2);
+      t.push(b, b + 1, b + 2, b, b + 2, b + 1);
+    }
+    k.mesh(p, n, t, '#ffffff', { sway: 0.13, grad: [0.62, 1.12] });
+    const tones = P.tuft.map((c) => new Color(c)), spots: Matrix4[] = [], cols: Color[] = [];
+    const flowers = level.biome === 'village' ? ['#ffe27a', '#ffffff', '#ff9ab0'] : level.biome === 'river' ? ['#d8b4ff', '#ffffff'] : [];
+    const fs: Matrix4[] = [], fc: Color[] = [];
+    for (let i = 0; i < count * 2.2 && spots.length < count; i++) {
+      const x = rng.range(-24, 24), z = rng.range(-16.5, 16);
+      if (land.inland(x, z) < 0.15) continue;
+      const rd = land.roadDist(x, z);
+      if (rd < 1.12 + 0.35 * noise2(x * 2, z * 2, 5) || land.waterDist(x, z) < 0.3) continue;
+      const thick = fbm(x * 0.3, z * 0.3, 3, level.scenery.seed + 90);
+      if (rng.next() > smooth(0.2, 0.62, thick) + 0.2) continue;
+      if (level.plots.some(([a, b]) => dist(a, b, x, z) < 1.35)) continue;
+      if (taken.some(([a, b, r]) => r > 1.75 && dist(a, b, x, z) < r * 0.82)) continue;
+      const y = land.heightAt(x, z);
+      if (Math.abs(land.heightAt(x + 0.4, z) - y) > 0.4 || Math.abs(land.heightAt(x, z + 0.4) - y) > 0.4) continue;
+      const s = rng.range(0.7, 1.45) * lerp(0.8, 1.15, thick);
+      spots.push(new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(Y, rng.range(0, 6.28)), new Vector3(s, s * rng.range(0.8, 1.3), s)));
+      const c = tones[Math.floor(noise2(x * 0.5, z * 0.5, 4) * 3.99)]!.clone();
+      cols.push(c.multiplyScalar(rng.range(0.82, 1.12)));
+      if (flowers.length && noise2(x * 0.45, z * 0.45, 77) > 0.64 && rng.chance(0.3)) {
+        fs.push(new Matrix4().compose(new Vector3(x + 0.1, y, z + 0.1), new Quaternion().setFromAxisAngle(Y, rng.range(0, 6.28)), new Vector3(1, rng.range(0.8, 1.3), 1)));
+        fc.push(new Color(flowers[Math.floor(noise2(x * 0.3, z * 0.3, 12) * flowers.length * 0.999)]!));
+      }
+    }
+    const mat = lit({ snowy, grain: false, rim: 0.2 });
+    this.mats.push(mat);
+    const add = (geo: BufferGeometry, ms: Matrix4[], cs: Color[]): void => {
+      if (!ms.length) return;
+      const inst = new InstancedMesh(geo, mat, ms.length);
+      ms.forEach((m, i) => {
+        inst.setMatrixAt(i, m);
+        inst.setColorAt(i, cs[i]!);
+      });
+      inst.receiveShadow = true;
+      inst.frustumCulled = false;
+      this.group.add(inst);
+    };
+    add(k.build(), spots, cols);
+    if (fs.length) {
+      const f = new Kit();
+      f.cyl(0.012, 0.012, 0.3, '#5f8a3c', { at: [0, 0.14, 0], seg: 3, sway: 0.06 });
+      for (let i = 0; i < 5; i++) f.ball(0.045, '#ffffff', { at: [Math.cos(i * 1.257) * 0.06, 0.31, Math.sin(i * 1.257) * 0.06], s: [1, 0.5, 1], seg: 5, sway: 0.06, grad: [0.9, 1.1] });
+      add(f.build(), fs, fc);
+    }
+  }
+
+  /** Still water in fields and basins. */
+  private pools(list: { pts: [number, number][]; y: number; m: Matrix4 }[]): Mesh {
+    const pos: number[] = [], idx: number[] = [], v = new Vector3();
+    for (const { pts, y, m } of list) {
+      const b = pos.length / 3;
+      for (const [x, z] of pts) {
+        v.set(x, y, z).applyMatrix4(m);
+        pos.push(v.x, v.y, v.z);
+      }
+      const tri = earcut(pts.map(([x, z]) => [x, -z] as const));
+      for (const t of tri) idx.push(b + t);
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+    g.setIndex(idx);
+    const mat = new ShaderMaterial({
+      side: DoubleSide,
+      uniforms: { uTime: G.uTime, uNoise: G.uNoise, uLight: G.uLight, uField: G.uField, uSky: G.uSky, uSunCol: G.uSunCol, uSunDir: G.uSunDir },
+      vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: /* glsl */ `
+        varying vec3 vW; uniform sampler2D uNoise, uLight; uniform vec4 uField; uniform float uTime; uniform vec3 uSky, uSunCol, uSunDir;
+        void main() {
+          vec4 a = texture2D(uNoise, vW.xz * .16 + uTime * .012), b = texture2D(uNoise, vW.zx * .31 - uTime * .014);
+          vec3 n = normalize(vec3((a.r - .5) * .35, 1., (b.r - .5) * .35));
+          vec3 v = normalize(cameraPosition - vW), r = reflect(-v, n);
+          float fr = pow(1. - max(dot(n, v), 0.), 2.5) * .7 + .34;
+          vec3 c = mix(vec3(.10, .16, .15) * (uSky + uSunCol * .4), uSky * 1.25 + uSunCol * .12, fr);
+          c += uSunCol * pow(max(dot(r, normalize(uSunDir)), 0.), 60.) * 1.6;
+          c += texture2D(uLight, (vW.xz + n.xz * 2. - uField.xy) * uField.zw).rgb * .3;
+          gl_FragColor = vec4(c, 1.);
+        }`,
+    });
+    this.mats.push(mat);
+    return new Mesh(g, mat);
+  }
+
+  /** Lone rock towers standing in the clouds around the land. */
+  private peaks(): Group {
+    const g = new Group(), rng = new Rng(this.level.scenery.seed + 400), biome = this.level.biome;
+    const stone = { village: ['#7b7480', '#5d7d58'], river: ['#6c7a86', '#4f7a68'], desert: ['#b0754e', '#d59a66'], snow: ['#7582a0', '#e8f0fc'] }[biome] as [string, string];
+    const mat = lit({ rim: 0.6 });
+    this.mats.push(mat);
+    for (let v = 0; v < 3; v++) {
+      const k = new Kit();
+      for (let i = 0; i < 4; i++) {
+        const r = (1.9 - i * 0.24) * (0.9 + 0.25 * hash(i, v)), y = i * 3.2;
+        k.blob(r, stone[0], { at: [0.7 * Math.sin(i * 1.7 + v), y, 0.6 * Math.cos(i * 2.1 + v)], s: [1, 1.55, 0.95], rough: 0.42, seed: v * 7 + i, seg: 12, f: 2.3, grad: [0.6, 1.02], top: i === 3 ? stone[1] : stone[0] });
+      }
+      if (biome !== 'desert') for (let i = 0; i < 5; i++) {
+        const a = i * 1.3 + v, r = 0.75;
+        k.blob(0.42, biome === 'snow' ? '#33605f' : '#35673f', { at: [0.7 * Math.sin(5.1 + v) + Math.cos(a) * r, 12.1 + 0.4 * Math.sin(i * 3), 0.6 * Math.cos(6.3 + v) + Math.sin(a) * r], s: [1.3, 0.5, 1.2], seed: i, seg: 8, top: biome === 'snow' ? '#f2f7ff' : '#6d9c4c' });
+      }
+      const n = 7, inst = new InstancedMesh(k.build(), mat, n), m = new Matrix4();
+      for (let i = 0; i < n; i++) {
+        // Behind and beside the land, where the battle camera sees them.
+        const side = rng.next();
+        const x = side < 0.5 ? rng.range(-46, 46) : side < 0.75 ? rng.range(-52, -31) : rng.range(31, 52);
+        const z = side < 0.5 ? rng.range(-58, -26) : rng.range(-26, 16);
+        const s = rng.range(0.7, 1.5);
+        m.compose(new Vector3(x, rng.range(-15, -10.5) - Math.abs(z + 20) * 0.03, z), new Quaternion().setFromAxisAngle(Y, rng.range(0, 6.28)), new Vector3(s, s, s));
+        inst.setMatrixAt(i, m);
+      }
+      inst.frustumCulled = false;
+      g.add(inst);
+    }
+    return g;
+  }
+
+  /** Petals, leaves, snow or fireflies. Positions are worked out on the GPU from the time alone. */
+  private air(): void {
+    const kind = this.level.scenery.air ?? 'none';
+    if (kind === 'none') return;
+    const n = Math.round({ petals: 130, leaves: 110, snow: 900, sand: 260, fireflies: 90 }[kind] * { low: 0.5, medium: 0.8, high: 1 }[this.quality]);
+    const g = new BufferGeometry(), seed = new Float32Array(n * 4), pos = new Float32Array(n * 3);
+    for (let i = 0; i < n * 4; i++) seed[i] = hash(i, 5);
+    g.setAttribute('position', new BufferAttribute(pos, 3));
+    g.setAttribute('aSeed', new BufferAttribute(seed, 4));
+    const mode = { petals: 0, leaves: 1, snow: 2, sand: 3, fireflies: 4 }[kind];
+    const mat = new ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { uTime: G.uTime, uSky: G.uSky, uSunCol: G.uSunCol, uPx: { value: 1 }, uMode: { value: mode }, uEmit: G.uEmit },
+      vertexShader: /* glsl */ `
+        attribute vec4 aSeed; uniform float uTime, uPx, uMode; varying vec4 vS; varying float vA;
+        void main() {
+          vS = aSeed;
+          float sp = uMode < 1.5 ? .55 : uMode < 2.5 ? 1.15 : .05;
+          float drift = uMode < 1.5 ? .7 : uMode < 2.5 ? .55 : uMode < 3.5 ? 7. : .1;
+          float H = uMode > 3.5 ? 2.2 : uMode > 2.5 ? 3.5 : 11.;
+          vec3 p;
+          p.y = H - mod(aSeed.y * H + uTime * sp * (.6 + .8 * aSeed.w), H);
+          p.x = mod(aSeed.x * 56. + uTime * drift * (.6 + aSeed.w) + sin(uTime * .8 + aSeed.z * 40.) * .8, 56.) - 28.;
+          p.z = aSeed.z * 36. - 18. + sin(uTime * .6 + aSeed.x * 50.) * .9;
+          if (uMode > 3.5) { p.x = aSeed.x * 46. - 23. + sin(uTime * .3 + aSeed.y * 30.) * 1.6; p.z = aSeed.z * 28. - 14. + cos(uTime * .27 + aSeed.w * 30.) * 1.6; p.y = .4 + aSeed.y * 1.7 + sin(uTime * .9 + aSeed.z * 20.) * .3; }
+          vA = smoothstep(0., .8, p.y) * smoothstep(H, H - 1.5, p.y);
+          if (uMode > 3.5) vA = pow(max(0., sin(uTime * (1. + aSeed.w) + aSeed.x * 40.)), 3.);
+          vec4 mv = viewMatrix * vec4(p, 1.);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = (uMode < 1.5 ? .2 : uMode < 2.5 ? .13 : uMode < 3.5 ? .1 : .26) * (.7 + .7 * aSeed.w) * projectionMatrix[1][1] * uPx / -mv.z;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uTime, uMode, uEmit; uniform vec3 uSky, uSunCol; varying vec4 vS; varying float vA;
+        void main() {
+          vec2 q = gl_PointCoord * 2. - 1.;
+          vec3 light = uSky + uSunCol * .8;
+          if (uMode < 1.5) {
+            float a = uTime * (1. + vS.w * 2.) + vS.x * 20.; mat2 r = mat2(cos(a), -sin(a), sin(a), cos(a)); q = r * q; q.y *= 1.6 + sin(a * 1.7) * .8;
+            if (dot(q, q) > .8) discard;
+            gl_FragColor = vec4((uMode < .5 ? mix(vec3(1., .55, .66), vec3(1., .82, .86), vS.z) : mix(vec3(.85, .3, .08), vec3(.95, .6, .12), vS.z)) * light, vA * .95);
+          } else if (uMode < 2.5) { float d = dot(q, q); if (d > 1.) discard; gl_FragColor = vec4(vec3(.95, .98, 1.05) * light * 1.1, (1. - d) * vA * .9); }
+          else if (uMode < 3.5) { float d = dot(q * vec2(.5, 1.6), q * vec2(.5, 1.6)); if (d > 1.) discard; gl_FragColor = vec4(vec3(1., .82, .58) * light, (1. - d) * .35); }
+          else { float d = length(q); if (d > 1.) discard; gl_FragColor = vec4(vec3(.85, 1., .35) * 2.4 * uEmit, pow(1. - d, 2.) * vA); }
+        }`,
+    });
+    this.airMat = mat;
+    const pts = new Points(g, mat);
+    pts.frustumCulled = false;
+    pts.renderOrder = 5;
+    this.group.add(pts);
+    this.mats.push(mat);
+  }
+  private airMat: ShaderMaterial | null = null;
+
+  resize(pixelHeight: number): void {
+    if (this.airMat) this.airMat.uniforms['uPx']!.value = pixelHeight / 2;
+  }
+
+  dispose(): void {
+    this.land.dispose();
+    this.group.traverse((o) => {
+      if (o instanceof Mesh || o instanceof Points) o.geometry.dispose();
+      if (o instanceof InstancedMesh) o.dispose();
+    });
+    for (const m of this.mats) m.dispose();
+    this.group.removeFromParent();
+  }
+}
+
+/** Rough footprint of each prop, to keep trees out of it. */
+const FOOT: Partial<Record<PropKind, number>> = {
+  house: 2.4, shop: 2.3, stall: 1.5, gate: 2.2, terrace: 5.2, temple: 4, pagoda: 2.4, bridge: 2, bamboo: 1.7, pine: 1, plum: 1.3, maple: 1.3, willow: 1.6, tent: 1.6, ruin: 2, statue: 1.3, wall: 2.2, tower: 1.8, fence: 0.8, stupa: 1.8,
+};
