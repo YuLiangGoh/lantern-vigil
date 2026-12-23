@@ -83,6 +83,12 @@ export class App implements HudHost, InputHost, MenuHost {
     ui.append(this.menus.root, this.doors);
     listen(view, this);
     addEventListener('resize', () => this.resize());
+    // The graphics chip was taken away: keep the battle, and begin again when it is back.
+    view.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.away();
+    });
+    view.addEventListener('webglcontextrestored', () => location.reload());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.away();
       this.sound.sleep(document.hidden);
