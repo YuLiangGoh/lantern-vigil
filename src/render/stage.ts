@@ -90,6 +90,7 @@ export class Stage {
     G.uMist.value.copy(l.mist);
     G.uRim.value.copy(l.rim);
     G.uEmit.value = l.emit;
+    G.uPop.value = 0.24 * Math.min(1, Math.max(0, (l.lamp - 0.4) * 1.8));
     G.uSunDir.value.copy(this.dir);
     G.uSunCol.value.copy(l.sun).multiplyScalar(l.power / 3.4);
     G.uSky.value.copy(l.sky).multiplyScalar(l.fill * 0.62);

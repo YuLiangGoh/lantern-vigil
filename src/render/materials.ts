@@ -1,4 +1,4 @@
-import { DoubleSide, FrontSide, type Material, MeshDepthMaterial, MeshLambertMaterial, type WebGLProgramParametersWithUniforms } from 'three';
+import { Color, CustomBlending, DoubleSide, FrontSide, GreaterDepth, type Material, MaxEquation, MeshDepthMaterial, MeshLambertMaterial, OneFactor, ShaderMaterial, type WebGLProgramParametersWithUniforms } from 'three';
 import { G } from './globals.ts';
 
 /** Width of the texture that holds the matrices of all moving parts. */
@@ -85,6 +85,7 @@ uniform float uEmit;
 uniform vec3 uMist;
 uniform vec3 uMistY;
 uniform float uSnow;
+uniform float uPop;
 #ifdef PARTS
   varying vec4 vInst;
   varying vec4 vLook;
@@ -98,12 +99,14 @@ const FRAG_LIGHT = /* glsl */ `
   vec2 luv = (vWP.xz + wn.xz * 0.9 - uField.xy) * uField.zw;
   vec4 lm = texture2D(uLight, luv);
   float hf = 1. / (1. + max(vWP.y - 1.4, 0.) * max(vWP.y - 1.4, 0.) * 0.16);
-  outgoingLight += diffuseColor.rgb * lm.rgb * hf * (0.74 + 0.3 * wn.y);
+  lm.rgb /= 1. + .34 * max(lm.r, max(lm.g, lm.b));
+  outgoingLight += diffuseColor.rgb * lm.rgb * hf * (0.86 + 0.34 * wn.y);
   float rim = pow(1. - saturate(dot(normal, geometryViewDir)), 3.);
   outgoingLight += rim * uRim * (0.45 + 0.55 * wn.y) * RIM_GAIN;
   float flick = 0.94 + 0.06 * sin(uTime * 7. + vWP.x * 3. + vWP.z * 5.);
   outgoingLight += diffuseColor.rgb * vEmit * uEmit * flick;
   #ifdef PARTS
+    outgoingLight += diffuseColor.rgb * uPop * (.7 + .3 * wn.y);
     outgoingLight = mix(outgoingLight, vLook.rgb, vLook.a);
     outgoingLight += vec3(3.2, 1.1, .25) * ember;
   #endif
@@ -155,7 +158,7 @@ export interface Style {
 }
 
 const inject = (s: WebGLProgramParametersWithUniforms, o: Style): void => {
-  Object.assign(s.uniforms, { uTime: G.uTime, uWind: G.uWind, uLight: G.uLight, uNoise: G.uNoise, uField: G.uField, uRim: G.uRim, uEmit: G.uEmit, uMist: G.uMist, uMistY: G.uMistY, uSnow: G.uSnow }, o.uniforms);
+  Object.assign(s.uniforms, { uTime: G.uTime, uWind: G.uWind, uLight: G.uLight, uNoise: G.uNoise, uField: G.uField, uRim: G.uRim, uEmit: G.uEmit, uMist: G.uMist, uMistY: G.uMistY, uSnow: G.uSnow, uPop: G.uPop }, o.uniforms);
   if (o.bones) s.uniforms['uBones'] = o.bones as never;
 };
 
@@ -195,3 +198,33 @@ export const litDepth = (o: Style = {}): Material => {
   m.customProgramCacheKey = () => JSON.stringify(m.defines);
   return m;
 };
+
+/** Figures behind a roof or a tree, as a soft glow through it. Drawn after the scenery and before the figures. */
+export const veiled = (bones: { value: unknown }, color: readonly [number, number, number]): ShaderMaterial =>
+  new ShaderMaterial({
+    uniforms: { uBones: bones as never, uTime: G.uTime, uWind: G.uWind, uColor: { value: new Color(...color) } },
+    defines: { PARTS: 1 },
+    depthFunc: GreaterDepth,
+    depthWrite: false,
+    blending: CustomBlending,
+    blendEquation: MaxEquation,
+    blendSrc: OneFactor,
+    blendDst: OneFactor,
+    vertexShader: `${VERT_PARS}
+void main() {
+  vec4 p = partMatrix() * vec4(position, 1.);
+  vWP = p.xyz;
+  vInst = aInst;
+  vec4 v = viewMatrix * p;
+  v.xyz *= 1. - .5 / max(1., -v.z);
+  gl_Position = projectionMatrix * v;
+}`,
+    fragmentShader: `
+varying vec3 vWP;
+varying vec4 vInst;
+uniform vec3 uColor;
+void main() {
+  if (vWP.y < .16 || vInst.y > .3) discard;
+  gl_FragColor = vec4(uColor * (.85 + .15 * sin((gl_FragCoord.x + gl_FragCoord.y) * .9)), 1.);
+}`,
+  });

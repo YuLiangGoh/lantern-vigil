@@ -318,8 +318,8 @@ export class Kit {
     return this.pill(r, len, color, { ...o, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], rot: [e.x, e.y, e.z] });
   }
 
-  /** A tube through points, thinning from r0 to r1. */
-  tube(pts: readonly V3[], r0: number, r1: number, color: string, o: Opt = {}): this {
+  /** A tube through points, thinning from r0 to r1, or following `r(t)`. */
+  tube(pts: readonly V3[], r0: number, r1: number, color: string, o: Opt & { r?: (t: number) => number } = {}): this {
     const seg = o.seg ?? 7;
     const p: number[] = [], n: number[] = [], t: number[] = [];
     const P = pts.map((q) => new Vector3(q[0], q[1], q[2]));
@@ -330,7 +330,7 @@ export class Kit {
       const u = new Vector3().crossVectors(dir, side).normalize();
       const v = new Vector3().crossVectors(u, dir).normalize();
       side = v.clone();
-      const r = lerp(r0, r1, i / (P.length - 1));
+      const r = o.r ? o.r(i / (P.length - 1)) : lerp(r0, r1, i / (P.length - 1));
       for (let k = 0; k <= seg; k++) {
         const a = (k / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
         const nx = u.x * c + v.x * s, ny = u.y * c + v.y * s, nz = u.z * c + v.z * s;

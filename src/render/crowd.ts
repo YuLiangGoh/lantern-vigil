@@ -1,6 +1,6 @@
 import { DataTexture, FloatType, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NearestFilter, RGBAFormat, type BufferGeometry, type Material } from 'three';
 import type { Rig } from './kit.ts';
-import { BONE_W, lit, litDepth } from './materials.ts';
+import { BONE_W, lit, litDepth, veiled } from './materials.ts';
 
 const MAX_PARTS = 16;
 
@@ -13,7 +13,14 @@ export class Pose {
   y = new Float32Array(MAX_PARTS);
   z = new Float32Array(MAX_PARTS);
   s = new Float32Array(MAX_PARTS).fill(1);
+  /** For the whole body: height above the ground, tipping forward, tipping sideways, squash. */
+  up = 0;
+  lean = 0;
+  roll = 0;
+  flat = 1;
   reset(): void {
+    this.up = this.lean = this.roll = 0;
+    this.flat = 1;
     this.rx.fill(0);
     this.ry.fill(0);
     this.rz.fill(0);
@@ -48,6 +55,8 @@ const M = new Float32Array(MAX_PARTS * 12);
 /** All figures that share one model, drawn together. */
 export class Crowd {
   readonly mesh: Mesh;
+  /** Shows through whatever stands in front. */
+  readonly veil: Mesh | null = null;
   private geo: InstancedBufferGeometry;
   private inst: InstancedBufferAttribute;
   private look: InstancedBufferAttribute;
@@ -56,7 +65,7 @@ export class Crowd {
   private bones: Bones;
   private max: number;
 
-  constructor(geo: BufferGeometry, rig: Rig, bones: Bones, mat: Material, depth: Material, max: number) {
+  constructor(geo: BufferGeometry, rig: Rig, bones: Bones, mat: Material, depth: Material, max: number, veil: Material | null) {
     this.rig = rig;
     this.bones = bones;
     this.max = max;
@@ -74,6 +83,13 @@ export class Crowd {
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.visible = false;
+    if (veil) {
+      this.mesh.renderOrder = 6;
+      this.veil = new Mesh(g, veil);
+      this.veil.renderOrder = 5;
+      this.veil.frustumCulled = false;
+      this.veil.visible = false;
+    }
   }
 
   begin(): void {
@@ -145,6 +161,7 @@ export class Crowd {
   end(): void {
     this.geo.instanceCount = this.n;
     this.mesh.visible = this.n > 0;
+    if (this.veil) this.veil.visible = this.n > 0;
     if (this.n) {
       this.inst.needsUpdate = true;
       this.look.needsUpdate = true;
@@ -162,14 +179,16 @@ export class Cast {
   private crowds = new Map<string, Crowd>();
   private mat = lit({ parts: true, bones: this.bones.uniform, rim: 2.1 });
   private depth = litDepth({ parts: true, bones: this.bones.uniform });
+  private veils = { foe: veiled(this.bones.uniform, [0.5, 0.13, 0.17]), friend: veiled(this.bones.uniform, [0.4, 0.29, 0.1]) };
 
-  crowd(key: string, make: () => { geo: BufferGeometry; rig: Rig }, max = 160): Crowd {
+  crowd(key: string, make: () => { geo: BufferGeometry; rig: Rig }, max = 160, veil?: 'foe' | 'friend'): Crowd {
     let c = this.crowds.get(key);
     if (!c) {
       const { geo, rig } = make();
-      c = new Crowd(geo, rig, this.bones, this.mat, this.depth, max);
+      c = new Crowd(geo, rig, this.bones, this.mat, this.depth, max, veil ? this.veils[veil] : null);
       this.crowds.set(key, c);
       this.group.add(c.mesh);
+      if (c.veil) this.group.add(c.veil);
       c.begin();
     }
     return c;
@@ -187,6 +206,8 @@ export class Cast {
     this.crowds.clear();
     this.mat.dispose();
     this.depth.dispose();
+    this.veils.foe.dispose();
+    this.veils.friend.dispose();
     this.bones.tex.dispose();
     this.group.removeFromParent();
   }

@@ -1,9 +1,12 @@
 import { rice } from './data/levels/rice.ts';
+import { battle } from './dev/battle.ts';
+import { gallery } from './dev/gallery.ts';
 import { Stage } from './render/stage.ts';
 import { World } from './render/world.ts';
 
 const q = new URLSearchParams(location.search);
 const stage = new Stage(document.querySelector('#view')!, 'high');
+const scenery = (): void => {
 const t0 = performance.now();
 const world = new World(rice, 'high');
 console.log('world built in', Math.round(performance.now() - t0), 'ms');
@@ -30,3 +33,7 @@ const loop = (now: number): void => {
 };
 requestAnimationFrame(loop);
 Object.assign(window, { stage, world });
+};
+if (q.get('gallery')) void gallery(stage, q);
+else if (q.get('battle')) battle(stage, q);
+else scenery();

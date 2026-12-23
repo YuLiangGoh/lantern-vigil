@@ -12,7 +12,7 @@ export class Sky {
     uTop: { value: new Color() }, uHor: { value: new Color() }, uStars: { value: 0 }, uSunD: { value: new Vector3() }, uSunC: { value: new Color() }, uDay: { value: 0 },
   };
   private ridges: { m: ShaderMaterial; depth: number }[] = [];
-  private cloud = { uShade: { value: new Color() }, uLit: { value: new Color() }, uFar: { value: new Color() } };
+  private cloud = { uShade: G.uCloudA, uLit: G.uCloudB, uFar: { value: new Color() } };
 
   constructor() {
     const dome = new Mesh(new SphereGeometry(FAR, 32, 20), new ShaderMaterial({
@@ -105,9 +105,8 @@ export class Sky {
         void main() {
           vec2 p = vW.xz;
           float h = puff(p), h2 = puff(p + normalize(uSunDir.xz + 1e-4) * 3.2);
-          float light = clamp(.5 + (h - h2) * 5.5, 0., 1.);
-          vec3 c = mix(uShade, uLit, light * .75 + smoothstep(.35, .75, h) * .25);
-          c = mix(c, uMist, .28);
+          float light = clamp(.42 + (h - h2) * 9., 0., 1.);
+          vec3 c = mix(uShade, uLit, light * .66 + smoothstep(.36, .72, h) * .34);
           float d = length(p);
           c = mix(c, uFar, smoothstep(60., 260., d));
           gl_FragColor = vec4(c, 1.);
@@ -125,8 +124,8 @@ export class Sky {
     this.u.uSunC.value.copy(l.sun);
     this.u.uDay.value = day;
     for (const r of this.ridges) (r.m.uniforms['uCol']!.value as Color).copy(l.ridge).lerp(l.mist, r.depth);
-    this.cloud.uShade.value.copy(l.mist).lerp(l.ridge, 0.5);
-    this.cloud.uLit.value.copy(l.mist).lerp(l.sun, 0.35).multiplyScalar(1.12);
+    this.cloud.uShade.value.copy(l.mist).lerp(l.ridge, 0.62);
+    this.cloud.uLit.value.copy(l.mist).lerp(l.sun, 0.38).multiplyScalar(1.18);
     this.cloud.uFar.value.copy(l.mist);
   }
 }

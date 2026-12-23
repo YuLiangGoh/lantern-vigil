@@ -211,6 +211,12 @@ export class CameraRig {
     const t = (y - this.cam.position.y) / this.ray.y;
     return { x: this.cam.position.x + this.ray.x * t, z: this.cam.position.z + this.ray.z * t };
   }
+  /** A point straight out from a screen pixel, this far from the camera. */
+  at(sx: number, sy: number, far: number): [number, number, number] {
+    this.ray.set((sx / this.w) * 2 - 1, 1 - (sy / this.h) * 2, 0.5).unproject(this.cam).sub(this.cam.position).normalize();
+    const p = this.cam.position;
+    return [p.x + this.ray.x * far, p.y + this.ray.y * far, p.z + this.ray.z * far];
+  }
   /** Screen pixel of a world point. */
   toScreen(x: number, y: number, z: number): { x: number; y: number } {
     this.ray.set(x, y, z).project(this.cam);

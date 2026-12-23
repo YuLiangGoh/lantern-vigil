@@ -4,27 +4,22 @@ import { Rng } from '../core/rng.ts';
 import type { Biome, LevelDef, PropKind } from '../data/types.ts';
 import { G } from './globals.ts';
 import { earcut, Kit } from './kit.ts';
-import { Land } from './land.ts';
+import { Land, WATER_Y } from './land.ts';
 import { lit, litDepth } from './materials.ts';
-import { buildProp, bush, pine, rock } from './models/props.ts';
+import { bridge } from './models/far.ts';
+import { broad, buildProp, bush, pine, poplar, rock, willow } from './models/props.ts';
 import type { Quality } from './stage.ts';
 
 const Y = new Vector3(0, 1, 0);
 
-interface Wild {
-  kind: string;
-  tall: number;
-  gap: number;
-  weight: number;
-}
-
-/** What grows by itself in each land. */
-const WILD: Record<Biome, Wild[]> = {
-  village: [{ kind: 'pine', tall: 3.2, gap: 1.7, weight: 5 }, { kind: 'bush', tall: 0.7, gap: 1.0, weight: 6 }, { kind: 'rock', tall: 0.6, gap: 1.1, weight: 3 }],
-  river: [{ kind: 'pine', tall: 3.2, gap: 1.7, weight: 3 }, { kind: 'bush', tall: 0.7, gap: 1.0, weight: 6 }, { kind: 'rock', tall: 0.6, gap: 1.1, weight: 3 }],
-  desert: [{ kind: 'rock', tall: 0.6, gap: 1.2, weight: 6 }, { kind: 'bush', tall: 0.7, gap: 1.2, weight: 3 }],
-  snow: [{ kind: 'pine', tall: 3.2, gap: 1.6, weight: 7 }, { kind: 'rock', tall: 0.6, gap: 1.1, weight: 4 }],
+/** What grows by itself in each land: trees with their share, then how many bushes and rocks go with them. */
+const WILD: Record<Biome, { trees: [string, number][]; bush: number; rock: number; groves: number }> = {
+  village: { trees: [['pine', 4], ['broad', 5]], bush: 1, rock: 0.5, groves: 13 },
+  river: { trees: [['broad', 4], ['willow', 2], ['pine', 2]], bush: 1, rock: 0.5, groves: 11 },
+  desert: { trees: [['poplar', 1]], bush: 0.7, rock: 1.3, groves: 7 },
+  snow: { trees: [['pine', 1]], bush: 0, rock: 0.8, groves: 15 },
 };
+const TALL = new Set(['pine', 'broad', 'willow', 'poplar']);
 
 /** Builds and owns everything about a level that doesn't change during the battle. */
 export class World {
@@ -33,6 +28,8 @@ export class World {
   private mats: Material[] = [];
   private quality: Quality;
   readonly level: LevelDef;
+  /** Lamps of the scenery: x, z, radius, strength. They only look nice; the rules don't count them. */
+  readonly lamps: [number, number, number, number][] = [];
 
   constructor(level: LevelDef, quality: Quality) {
     this.level = level;
@@ -50,20 +47,28 @@ export class World {
     for (const p of level.plots) taken.push([p[0], p[1], 1.7]);
     for (const p of level.posts) taken.push([p[0], p[1], 0.7]);
     (level.scenery.props ?? []).forEach((p, i) => {
-      const y = this.land.heightAt(p.x, p.y), s = p.s ?? 1;
+      const y = p.k === 'boat' || p.k === 'lotus' || p.k === 'jetty' ? WATER_Y : this.land.heightAt(p.x, p.y), s = p.s ?? 1;
       const at = { at: [p.x, y, p.y] as const, rot: [0, -(p.r ?? 0), 0] as const, s };
       let shade = 0;
       kit.group(at, () => {
         shade = buildProp(kit, p.k, p.v ?? i, (pts, py) => pools.push({ pts, y: py, m: new Matrix4().compose(new Vector3(p.x, y, p.y), new Quaternion().setFromAxisAngle(Y, -(p.r ?? 0)), new Vector3(s, s, s)) }));
       });
+      for (const [lx, lz, lr, lp] of LAMPS[p.k] ?? []) {
+        const c = Math.cos(p.r ?? 0), n = Math.sin(p.r ?? 0);
+        this.lamps.push([p.x + (lx * c - lz * n) * s, p.y + (lx * n + lz * c) * s, lr * s, lp]);
+      }
       const foot = FOOT[p.k] ?? 1;
       taken.push([p.x, p.y, foot * s]);
       if (shade > 0) this.land.ground0(p.x, p.y, shade * s * 1.25, 0.72);
       if (p.k === 'house' || p.k === 'shop' || p.k === 'stall' || p.k === 'well') this.land.tread(p.x, p.y, foot * s * 1.5, 0.9);
     });
     for (const p of level.plots) {
-      this.land.tread(p[0], p[1], 2.1);
-      this.land.ground0(p[0], p[1], 1.7, 0.5);
+      this.land.tread(p[0], p[1], 1.9, 0.8);
+      this.land.ground0(p[0], p[1], 1.6, 0.22);
+    }
+    for (const b of this.land.crossings()) {
+      kit.group({ at: [b.x, 0, b.z], rot: [0, -b.r, 0] }, () => bridge(kit, b.len, b.rise, level.biome === 'river' ? 'stone' : level.biome === 'desert' ? 'brick' : 'wood'));
+      taken.push([b.x, b.z, b.len * 0.5 + 0.4]);
     }
     this.scatter(rng, taken, still, depth);
     const mesh = new Mesh(kit.build(), still);
@@ -72,65 +77,94 @@ export class World {
     mesh.frustumCulled = false;
     this.group.add(mesh);
     if (pools.length) this.group.add(this.pools(pools));
-    this.group.add(this.peaks());
+    this.group.add(this.peaks(), this.banks());
     this.grass(rng, taken, snowy);
     this.air();
     this.land.finish();
   }
 
-  /** Trees, bushes and rocks wherever the map leaves room, never in front of the road. */
+  /** Groves with bushes at their feet and a stone or two, and open meadow between them. Never in front of the road. */
   private scatter(rng: Rng, taken: [number, number, number][], mat: Material, depth: Material): void {
-    const { land, level } = this, biome = level.biome, wild = level.scenery.wild ?? 1;
-    const kinds = WILD[biome], total = kinds.reduce((s, k) => s + k.weight, 0);
+    const { land, level } = this, biome = level.biome, W = WILD[biome];
     const spots = new Map<string, { x: number; z: number; y: number; s: number; r: number }[]>();
-    const tries = 2600 * wild;
-    for (let i = 0; i < tries; i++) {
-      const x = rng.range(-24, 24), z = rng.range(-16, 15.5);
-      let w = rng.next() * total, k = kinds[0]!;
-      for (const c of kinds) {
-        w -= c.weight;
+    const put = (kind: string, x: number, z: number, s: number): boolean => {
+      const tall = TALL.has(kind), room = (tall ? 0.8 : kind === 'rock' ? 0.55 : 0.5) * s;
+      if (land.inland(x, z) < (tall ? 0.7 : 0.4)) return false;
+      if (land.roadDist(x, z) < (tall ? 2.0 : 1.5)) return false;
+      // Something tall south of the road would hide it from the camera.
+      if (tall && (land.roadDist(x, z - 1.4) < 1.4 || land.roadDist(x, z - 2.4) < 1.3 || land.roadDist(x, z - 3.2) < 0.9)) return false;
+      if (land.waterDist(x, z) < (kind === 'willow' ? 0.35 : 0.6)) return false;
+      const y = land.heightAt(x, z);
+      if (y < -0.7 || Math.abs(land.heightAt(x + 0.5, z) - y) > 0.5) return false;
+      if (taken.some(([a, b, r]) => dist(a, b, x, z) < r + room || (tall && r > 1.2 && Math.abs(a - x) < r && z - b > 0 && z - b < r + 2.2))) return false;
+      taken.push([x, z, room]);
+      const key = `${kind}:${Math.floor(rng.next() * 3)}`;
+      if (!spots.has(key)) spots.set(key, []);
+      spots.get(key)!.push({ x, z, y, s, r: rng.range(0, 6.28) });
+      land.ground0(x, z, (tall ? 1.5 : 0.75) * s, tall ? 0.5 : 0.4);
+      return true;
+    };
+    const near = (x: number, z: number, r: number): [number, number] => {
+      const a = rng.range(0, 6.283), d = r * Math.sqrt(rng.next());
+      return [x + Math.cos(a) * d, z + Math.sin(a) * d * 0.8];
+    };
+    const total = W.trees.reduce((q, t) => q + t[1], 0), centers: [number, number][] = [];
+    const groves = Math.round(W.groves * (level.scenery.wild ?? 1));
+    for (let g = 0; g < groves; g++) {
+      // The best of many random places: far from the road and from other groves, close to the rim.
+      let best: [number, number] | null = null, top = -Infinity;
+      for (let i = 0; i < 26; i++) {
+        const x = rng.range(-23, 23), z = rng.range(-15.5, 14.5), rim = land.inland(x, z);
+        if (rim < 1 || land.waterDist(x, z) < 0.8) continue;
+        const far = Math.min(5, land.roadDist(x, z)), alone = Math.min(9, ...centers.map(([a, b]) => dist(a, b, x, z)));
+        const v = far * 1.1 + alone * 1.25 + smooth(6, 1, rim) * 3 + rng.next() * 2;
+        if (v > top) {
+          top = v;
+          best = [x, z];
+        }
+      }
+      if (!best) continue;
+      centers.push(best);
+      const [cx, cz] = best;
+      let w = rng.next() * total, kind = W.trees[0]![0];
+      for (const [k, share] of W.trees) {
+        w -= share;
         if (w <= 0) {
-          k = c;
+          kind = k;
           break;
         }
       }
-      // Woods gather in patches and near the rim.
-      const rim = land.inland(x, z);
-      if (rim < 0.45) continue;
-      const patch = fbm(x * 0.17 + 3, z * 0.17 + 8, 3, level.scenery.seed + 50) + smooth(5, 1, rim) * 0.24;
-      if (patch < (k.tall > 1 ? 0.56 : 0.5) && rng.next() > 0.09) continue;
-      const rd = land.roadDist(x, z);
-      // Something tall south of the road would hide it from the camera.
-      const clear = k.tall > 1 ? 1.9 : 1.45;
-      if (rd < clear) continue;
-      if (k.tall > 1 && (land.roadDist(x, z - 1.5) < 1.25 || land.roadDist(x, z - 2.4) < 1.0)) continue;
-      if (land.waterDist(x, z) < 0.5) continue;
-      const y = land.heightAt(x, z);
-      if (y < -0.7) continue;
-      if (Math.abs(land.heightAt(x + 0.5, z) - y) > 0.45) continue;
-      const room = k.gap * 0.5;
-      if (taken.some(([a, b, r]) => dist(a, b, x, z) < r + room || (k.tall > 1 && r > 1.2 && Math.abs(a - x) < r && z - b > 0 && z - b < r + 2.2))) continue;
-      taken.push([x, z, room]);
-      const v = Math.floor(rng.next() * 3), key = `${k.kind}:${v}`;
-      if (!spots.has(key)) spots.set(key, []);
-      const s = k.kind === 'rock' ? rng.range(0.55, 1.35) : rng.range(0.78, 1.2);
-      spots.get(key)!.push({ x, z, y, s, r: rng.range(0, 6.28) });
-      land.ground0(x, z, (k.tall > 1 ? 1.35 : 0.75) * s, k.tall > 1 ? 0.6 : 0.5);
+      const n = 2 + Math.floor(rng.next() * 4);
+      for (let i = 0, got = 0; i < n * 5 && got < n; i++) if (put(kind, ...near(cx, cz, 1.2 + n * 0.45), rng.range(0.82, 1.22))) got++;
+      for (let i = 0, got = 0; i < 12 && got < Math.round(3 * W.bush); i++) if (put('bush', ...near(cx, cz, 2.8), rng.range(0.8, 1.2))) got++;
+      for (let i = 0, got = 0; i < 6 && got < (rng.next() < W.rock ? 1 : 0); i++) if (put('rock', ...near(cx, cz, 2.6), rng.range(0.8, 1.35))) got++;
+    }
+    // Small things alone in the open, so the meadow is not a carpet.
+    for (let i = 0, got = 0; i < 160 && got < 15; i++) {
+      const x = rng.range(-22, 22), z = rng.range(-14, 14);
+      if (centers.some(([a, b]) => dist(a, b, x, z) < 3)) continue;
+      const s = rng.range(0.7, 1.05), r = rng.next() < W.rock / (W.rock + W.bush);
+      if (put(r ? 'rock' : 'bush', x, z, s)) {
+        got++;
+        if (rng.chance(0.45)) put(r ? 'bush' : 'rock', x + rng.range(-0.9, 0.9), z + rng.range(0.3, 0.8), s * 0.75);
+      }
     }
     const m = new Matrix4(), q = new Quaternion(), tint = new Color();
     for (const [key, list] of spots) {
       const [kind, vs] = key.split(':') as [string, string], v = Number(vs), k = new Kit();
       if (kind === 'pine') pine(k, v + (biome === 'snow' ? 10 : 0));
+      else if (kind === 'broad') broad(k, v, biome === 'river' ? ['#2f6650', '#5b9464', '#a2cc80'] : v === 2 ? ['#5c7a34', '#93ac4a', '#d2d86c'] : undefined);
+      else if (kind === 'willow') willow(k, v);
+      else if (kind === 'poplar') poplar(k, v);
       else if (kind === 'bush') {
-        const [a, b] = biome === 'desert' ? ['#8f8446', '#c4ae62'] : biome === 'river' ? ['#3f7350', '#79a860'] : ['#4b7c3c', '#9bbb52'];
-        bush(k, v, a!, b!);
-      }
-      else rock(k, v, biome === 'desert' ? '#d9a673' : biome === 'snow' ? '#e6eefb' : '#8f9a6a', biome === 'desert' ? '#a9704a' : biome === 'snow' ? '#7f879c' : '#8b8378');
+        const [a, b, c] = biome === 'desert' ? ['#8a7a42', '#b3a257', '#dccb82'] : biome === 'river' ? ['#2f6350', '#5a9468', '#98c684'] : ['#3a6b40', '#6a9c50', '#aacb72'];
+        bush(k, v, a!, b!, c!, biome === 'desert' ? undefined : ['#ff8f9f', '#fff4d8', '#f2603c'][v]);
+      } else rock(k, v, biome === 'desert' ? '#e2b688' : biome === 'snow' ? '#f0f5ff' : '#a9ae88', biome === 'desert' ? '#c08a5e' : biome === 'snow' ? '#949cb2' : '#aaa192');
       const inst = new InstancedMesh(k.build(), mat, list.length);
       list.forEach((p, i) => {
         m.compose(new Vector3(p.x, p.y - 0.05, p.z), q.setFromAxisAngle(Y, p.r), new Vector3(p.s, p.s * (0.92 + 0.16 * hash(i, 3)), p.s));
         inst.setMatrixAt(i, m);
-        const t = 0.88 + 0.24 * hash(i, 9);
+        const t = 0.9 + 0.2 * hash(i, 9);
         inst.setColorAt(i, tint.setRGB(t * (0.96 + 0.1 * hash(i, 4)), t, t * 0.96));
       });
       inst.castShadow = inst.receiveShadow = true;
@@ -142,7 +176,7 @@ export class World {
 
   private grass(rng: Rng, taken: [number, number, number][], snowy: boolean): void {
     const { land, level } = this, P = land.palette;
-    const count = { low: 2200, medium: 6500, high: 13000 }[this.quality] * (level.biome === 'desert' ? 0.22 : level.biome === 'snow' ? 0.3 : 1);
+    const count = { low: 2200, medium: 6500, high: 12000 }[this.quality] * (level.biome === 'desert' ? 0.22 : level.biome === 'snow' ? 0.3 : 1);
     const k = new Kit(), p: number[] = [], n: number[] = [], t: number[] = [];
     for (let i = 0; i < 6; i++) {
       const a = i * 1.05 + 0.3, c = Math.cos(a), s = Math.sin(a), l = 0.09 + 0.05 * hash(i, 1), h = 0.24 + 0.14 * hash(i, 2), w = 0.028;
@@ -265,6 +299,51 @@ export class World {
     return g;
   }
 
+  /** Rolls of cloud lapping at the foot of the cliffs, as in old scroll paintings. */
+  private banks(): Mesh {
+    const k = new Kit(), rng = new Rng(this.level.scenery.seed + 900);
+    for (let i = 0; i < 15; i++) {
+      const a = i * 2.4, d = i === 0 ? 0 : 0.42 + 0.82 * Math.sqrt(i / 15), r = i === 0 ? 0.72 : (0.62 - 0.3 * (i / 15)) * (0.8 + 0.4 * hash(i, 5));
+      k.ball(r, '#ffffff', { at: [Math.cos(a) * d * 1.5, r * 0.25 + 0.16 * (1 - d) , Math.sin(a) * d * 0.82], s: [1.12, 0.84, 1], seg: 12 });
+    }
+    const n = 64, mat = new ShaderMaterial({
+      uniforms: { uA: G.uCloudA, uB: G.uCloudB, uMist: G.uMist, uSunDir: G.uSunDir, uTime: G.uTime },
+      vertexShader: /* glsl */ `
+        uniform float uTime; varying vec3 vN, vW;
+        void main() {
+          vec4 o = instanceMatrix[3];
+          vec4 w = instanceMatrix * vec4(position, 1.);
+          float t = uTime * .11 + o.x * .7 + o.z;
+          w.xyz += vec3(sin(t) * .7, sin(t * 1.7) * .22, cos(t * .8) * .4);
+          vW = w.xyz; vN = normalize(mat3(instanceMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uA, uB, uMist, uSunDir; varying vec3 vN, vW;
+        void main() {
+          vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
+          float l = .34 + .3 * n.y + .62 * dot(n.xz, normalize(uSunDir.xz + 1e-4));
+          vec3 c = mix(uA * .96, uB, smoothstep(.1, .95, l));
+          c = mix(c, uB * 1.05, pow(1. - max(dot(n, v), 0.), 3.) * .4);
+          c = mix(c, mix(uA, uB, .4), smoothstep(-6.2, -8.7, vW.y));
+          gl_FragColor = vec4(c, 1.);
+        }`,
+    });
+    this.mats.push(mat);
+    const inst = new InstancedMesh(k.build(), mat, n), m = new Matrix4(), q = new Quaternion();
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283 + rng.range(-0.05, 0.05);
+      let d = 8;
+      while (d < 40 && this.land.inland(Math.cos(a) * d, Math.sin(a) * d) > 0) d += 0.4;
+      d += i % 3 === 0 ? rng.range(5, 13) : rng.range(0.6, 3.6);
+      const s = rng.range(1.5, 3.1) * (i % 3 === 0 ? 1.5 : 1);
+      m.compose(new Vector3(Math.cos(a) * d, rng.range(-8.6, -5.4) - (i % 3 === 0 ? 1.2 : 0), Math.sin(a) * d), q.setFromAxisAngle(Y, rng.range(-0.5, 0.5) + (rng.chance(0.5) ? Math.PI : 0)), new Vector3(s * 1.2, s * 0.8, s));
+      inst.setMatrixAt(i, m);
+    }
+    inst.frustumCulled = false;
+    return inst;
+  }
+
   /** Petals, leaves, snow or fireflies. Positions are worked out on the GPU from the time alone. */
   private air(): void {
     const kind = this.level.scenery.air ?? 'none';
@@ -334,6 +413,11 @@ export class World {
   }
 }
 
+/** Light that props give: x, z, radius, strength. */
+const LAMPS: Partial<Record<PropKind, readonly (readonly [number, number, number, number])[]>> = {
+  house: [[0, 1.7, 2.9, 0.75]], shop: [[0, 1.6, 3, 0.9]], stall: [[0, 0.8, 2.3, 0.9]], gate: [[0, 0, 3.8, 1.0]], shrinelet: [[0, 0.7, 1.5, 0.6]], temple: [[0, 2.4, 3.8, 0.9]], pagoda: [[0, 1.2, 2.8, 0.7]],
+  boat: [[0, 0, 2.2, 0.7]], tent: [[0, 1.2, 2.2, 0.8]], stupa: [[0, 1, 1.8, 0.4]], drumstand: [[0, 0.6, 1.6, 0.5]], firework: [[0, 0.3, 1.2, 0.4]], bell: [[0, 0.6, 1.6, 0.4]],
+};
 /** Rough footprint of each prop, to keep trees out of it. */
 const FOOT: Partial<Record<PropKind, number>> = {
   house: 2.4, shop: 2.3, stall: 1.5, gate: 2.2, terrace: 5.2, temple: 4, pagoda: 2.4, bridge: 2, bamboo: 1.7, pine: 1, plum: 1.3, maple: 1.3, willow: 1.6, tent: 1.6, ruin: 2, statue: 1.3, wall: 2.2, tower: 1.8, fence: 0.8, stupa: 1.8,

@@ -1,6 +1,7 @@
 import { hash } from '../../core/math.ts';
 import type { PropKind } from '../../data/types.ts';
 import type { Kit, V3 } from '../kit.ts';
+import { far } from './far.ts';
 
 const WOOD = '#7a4a2e', WOOD_D = '#54301f', PLASTER = '#f0e4cf', TILE = '#46586e', TILE_R = '#6b7f92', RED = '#c8352a', GOLD = '#e8b34a', STONE = '#a9a092', STONE_D = '#857d74', GLOW = '#ffb648';
 
@@ -105,65 +106,122 @@ const terrace = (k: Kit, _v: number, pool: (pts: [number, number][], y: number) 
   });
 };
 
+/** A soft ball of leaves: dark inside, light on top. */
+const clump = (k: Kit, r: number, at: V3, squash: number, inner: string, leaf: string, top: string, seed: number, o: { n?: number; size?: number; long?: number; hang?: number; sway?: number } = {}): void => {
+  const sway = o.sway ?? 0.08;
+  k.blob(r * 0.84, inner, { at, s: [1, squash, 0.96], rough: 0.36, seed, seg: 8, sway, top: leaf, grad: [0.5, 0.96] });
+  k.leaves(r, o.n ?? 44, leaf, { at, s: [1, squash, 0.96], seed: seed + 3, size: o.size ?? 0.12, long: o.long ?? 1.15, hang: o.hang ?? 0, sway: sway * 1.3, top });
+};
+
 const bamboo = (k: Kit, v: number): void => {
   const n = 15;
   for (let i = 0; i < n; i++) {
     const a = i * 2.4, r = 0.28 + 1.15 * Math.sqrt(hash(i, v, 1)), h = 3.1 + 1.7 * hash(i, v, 2);
     const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.8, lean = 0.12 + 0.14 * hash(i, v, 3);
     const pts: V3[] = [0, 0.35, 0.7, 1].map((t) => [x + Math.cos(a) * lean * h * t * t, h * t, z + Math.sin(a) * lean * h * t * t]);
-    k.tube(pts, 0.055, 0.025, '#6f9a3c', { seg: 5, sway: 0.12, top: '#a8c85a', grad: [0.7, 1.1] });
+    k.tube(pts, 0.055, 0.025, '#7ea547', { seg: 5, sway: 0.12, top: '#b9d56c', grad: [0.7, 1.1] });
     for (let j = 1; j < 6; j++) {
       const t = j / 6;
-      k.cyl(0.062, 0.062, 0.03, '#c8d88a', { at: [x + Math.cos(a) * lean * h * t * t, h * t, z + Math.sin(a) * lean * h * t * t], seg: 5, sway: 0.12 * t });
+      k.cyl(0.062, 0.062, 0.03, '#d4e29a', { at: [x + Math.cos(a) * lean * h * t * t, h * t, z + Math.sin(a) * lean * h * t * t], seg: 5, sway: 0.12 * t });
     }
     for (let j = 0; j < 4; j++) {
       const t = 0.55 + j * 0.14;
-      k.leaves(0.36, 13, j % 2 ? '#7fae3e' : '#5f9238', { at: [x + Math.cos(a) * lean * h * t * t + 0.2 * Math.cos(i + j * 2), h * t, z + Math.sin(a) * lean * h * t * t + 0.2 * Math.sin(i + j * 2)], seed: i * 9 + j, size: 0.12, long: 2.6, hang: 0.5, sway: 0.2, top: '#b8d464' });
+      k.leaves(0.36, 13, j % 2 ? '#86b24a' : '#659a45', { at: [x + Math.cos(a) * lean * h * t * t + 0.2 * Math.cos(i + j * 2), h * t, z + Math.sin(a) * lean * h * t * t + 0.2 * Math.sin(i + j * 2)], seed: i * 9 + j, size: 0.12, long: 2.6, hang: 0.5, sway: 0.2, top: '#c0da72' });
     }
   }
 };
 
 /** A pine in the old painters' manner: a crooked trunk and flat clouds of needles. */
 const pine = (k: Kit, v: number): void => {
-  const h = 2.3 + 0.9 * hash(v, 1), bend = (hash(v, 2) - 0.5) * 1.1, snow = v >= 10;
-  const at = (t: number): V3 => [Math.sin(t * 2.4 + v) * bend * 0.5 * t, h * t, Math.cos(t * 2 + v * 2) * 0.24 * t];
-  k.tube([0, 0.2, 0.4, 0.6, 0.8, 1].map(at), 0.17, 0.05, '#6d4a35', { seg: 7, grad: [0.65, 1] });
-  const pads = 6;
+  const h = 2.5 + 1.0 * hash(v, 1), bend = (hash(v, 2) - 0.5) * 1.5, snow = v >= 10;
+  const at = (t: number): V3 => [Math.sin(t * 2.6 + v) * bend * 0.6 * t, h * t, Math.cos(t * 2 + v * 2) * 0.3 * t];
+  k.tube([0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map(at), 0.19, 0.05, '#7a5440', { seg: 7, grad: [0.6, 1] });
+  for (let i = 0; i < 3; i++) k.limb([0, 0.1, 0], [Math.cos(i * 2.1 + v) * 0.34, 0, Math.sin(i * 2.1 + v) * 0.34], 0.07, '#6a4634', { r2: 0.03, seg: 5 });
+  const pads = 8;
   for (let i = 0; i < pads; i++) {
-    const t = 0.42 + (i / (pads - 1)) * 0.62, [x, y, z] = at(Math.min(1, t));
-    const a = i * 2.2 + v, out = i === pads - 1 ? 0 : 0.62 * (1.25 - t), r = (0.82 - 0.4 * (t - 0.42)) * (0.85 + 0.3 * hash(i, v, 5));
+    const t = 0.36 + (i / (pads - 1)) * 0.68, [x, y, z] = at(Math.min(1, t));
+    const a = i * 2.4 + v, out = i === pads - 1 ? 0 : 0.86 * (1.22 - t), r = (0.62 - 0.26 * (t - 0.36)) * (0.85 + 0.3 * hash(i, v, 5));
     const px = x + Math.cos(a) * out, pz = z + Math.sin(a) * out;
-    if (out > 0.2) k.limb([x, y - 0.12, z], [px, y, pz], 0.04, '#6d4a35', { r2: 0.025, seg: 5 });
-    k.blob(r, snow ? '#2f5d5c' : '#2f6440', { at: [px, y + 0.08, pz], s: [1, 0.36, 0.92], rough: 0.3, seed: i + v * 7, seg: 10, sway: 0.05, top: snow ? '#eef4ff' : '#6d9c4c', grad: [0.62, 1.08] });
-    k.leaves(r, 34, snow ? '#d9e6f2' : '#4a8146', { at: [px, y + 0.1, pz], s: [1, 0.38, 0.92], seed: i + v * 11, size: 0.15, long: 1.3, sway: 0.06, top: snow ? '#ffffff' : '#8db658' });
+    if (out > 0.2) k.tube([[x, y - 0.16, z], [x + (px - x) * 0.5, y - 0.02, z + (pz - z) * 0.5], [px, y, pz]], 0.05, 0.025, '#7a5440', { seg: 5 });
+    k.blob(r * 0.86, snow ? '#28544f' : '#25573f', { at: [px, y + 0.06, pz], s: [1, 0.3, 0.94], rough: 0.34, seed: i + v * 7, seg: 9, sway: 0.05, top: snow ? '#e4edf8' : '#43804a', grad: [0.55, 1.02] });
+    k.leaves(r, 54, snow ? '#3c6f66' : '#3d7a4b', { at: [px, y + 0.1, pz], s: [1, 0.34, 0.94], seed: i + v * 11, size: 0.1, long: 2.5, hang: -0.35, sway: 0.06, top: snow ? '#ffffff' : '#7fb35c' });
   }
 };
 
-const blossom = (k: Kit, v: number, trunk: string, a: string, b: string, top: string): void => {
+/** Dark crooked branches with cushions of blossom along them. */
+const blossom = (k: Kit, v: number, trunk: string, inner: string, leaf: string, top: string, size = 0.1): void => {
   const arms = 6;
-  k.tube([[0, 0, 0], [0.1, 0.5, 0.04], [-0.06, 1.0, 0], [0.14, 1.5, 0.06]], 0.17, 0.09, trunk, { seg: 7, grad: [0.7, 1] });
+  k.tube([[0, 0, 0], [0.12, 0.45, 0.04], [-0.08, 0.95, 0.02], [0.1, 1.4, 0.05], [0.02, 1.8, 0]], 0.19, 0.08, trunk, { seg: 7, grad: [0.65, 1] });
+  for (let i = 0; i < 3; i++) k.limb([0, 0.08, 0], [Math.cos(i * 2.2 + v) * 0.34, 0, Math.sin(i * 2.2 + v) * 0.34], 0.07, trunk, { r2: 0.03, seg: 5 });
+  let n = 0;
   for (let i = 0; i < arms; i++) {
-    const t = i * 1.05 + hash(v, i) * 0.7, l = 0.95 + 0.5 * hash(v, i, 2), y0 = 0.85 + 0.12 * i;
-    const e: V3 = [Math.cos(t) * l, y0 + 0.6 + 0.55 * hash(v, i, 3), Math.sin(t) * l * 0.85];
-    k.tube([[0, y0, 0], [e[0] * 0.5, y0 + 0.26, e[2] * 0.5 + 0.08], e], 0.075, 0.03, trunk, { seg: 5 });
-    k.blob(0.5, a, { at: e, s: [1.1, 0.72, 1], rough: 0.35, seed: v * 13 + i, seg: 9, sway: 0.08, top, grad: [0.72, 1.04] });
-    k.leaves(0.52, 40, b, { at: e, s: [1.12, 0.76, 1.02], seed: v * 17 + i, size: 0.12, long: 1, sway: 0.1, top });
+    const t = i * 1.05 + hash(v, i) * 0.6, l = 1.0 + 0.42 * hash(v, i, 2), y0 = 0.85 + 0.13 * i, up = 0.5 + 0.5 * hash(v, i, 3);
+    const p = (q: number): V3 => [Math.cos(t + q * 0.25) * l * q, y0 + up * Math.sin(q * 1.7) , Math.sin(t + q * 0.25) * l * q * 0.88];
+    k.tube([0, 0.33, 0.66, 1].map(p), 0.075, 0.025, trunk, { seg: 5 });
+    for (const q of [0.62, 1.0]) {
+      const [x, y, z] = p(q);
+      clump(k, 0.3 + 0.13 * hash(v, i, 5 + q), [x, y + 0.1, z], 0.72, inner, leaf, top, v * 13 + n++, { n: 40, size, long: 1 });
+    }
   }
-  k.blob(0.62, a, { at: [0.05, 2.15, 0], s: [1.15, 0.75, 1.05], rough: 0.35, seed: v + 40, seg: 9, sway: 0.1, top, grad: [0.75, 1.05] });
-  k.leaves(0.64, 52, b, { at: [0.05, 2.17, 0], s: [1.15, 0.78, 1.05], seed: v + 41, size: 0.12, long: 1, sway: 0.12, top });
+  for (let i = 0; i < 4; i++) clump(k, 0.36, [Math.cos(i * 1.7 + v) * 0.34, 1.95 + 0.16 * Math.sin(i * 2.3), Math.sin(i * 1.7 + v) * 0.32], 0.74, inner, leaf, top, v * 13 + 60 + i, { n: 44, size, long: 1 });
+};
+
+/** A round, friendly shade tree. */
+const broad = (k: Kit, v: number, tones: readonly [string, string, string] = ['#3c6f3c', '#6ea04a', '#b4d472']): void => {
+  const h = 1.15 + 0.35 * hash(v, 1);
+  k.tube([[0, 0, 0], [0.06, h * 0.5, 0.03], [-0.05, h, 0], [0.04, h + 0.5, 0]], 0.17, 0.08, '#7d5a40', { seg: 7, grad: [0.62, 1] });
+  for (let i = 0; i < 3; i++) k.limb([0, 0.08, 0], [Math.cos(i * 2.1 + v) * 0.32, 0, Math.sin(i * 2.1 + v) * 0.32], 0.06, '#6d4b36', { r2: 0.03, seg: 5 });
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.39996 + v, r = i === 0 ? 0 : 0.58 + 0.16 * hash(v, i), y = h + 0.42 + (i === 0 ? 0.68 : 0.36 * hash(v, i, 2) + (i < 4 ? 0.3 : 0));
+    clump(k, 0.5 + 0.12 * hash(v, i, 4), [Math.cos(a) * r, y, Math.sin(a) * r * 0.92], 0.78, tones[0], tones[1], tones[2], v * 19 + i, { n: 74, size: 0.092, long: 1.5 });
+  }
+};
+
+/** Long green hair over the water. */
+const willow = (k: Kit, v: number): void => {
+  k.tube([[0, 0, 0], [0.16, 0.6, 0.05], [0.02, 1.3, 0], [-0.14, 2.0, 0.05], [0, 2.5, 0]], 0.24, 0.1, '#6f5540', { seg: 7, grad: [0.62, 1] });
+  for (let i = 0; i < 13; i++) {
+    const a = i * 2.4 + v, l = 0.75 + 0.75 * hash(i, v), y0 = 1.75 + 0.75 * hash(i, v, 2), e: V3 = [Math.cos(a) * l, y0 + 0.62, Math.sin(a) * l * 0.9];
+    k.tube([[0, y0, 0], [e[0] * 0.5, y0 + 0.5, e[2] * 0.5], e], 0.05, 0.02, '#6f5540', { seg: 4 });
+    clump(k, 0.34, [e[0], e[1] + 0.05, e[2]], 0.6, '#5d8a45', '#93bb5a', '#cfe38a', i + v * 9, { n: 22, size: 0.11, long: 1.6, sway: 0.12 });
+    for (let j = 0; j < 4; j++) {
+      const b = a + (j - 1.5) * 0.36, f = 0.86 + 0.24 * hash(i, j, v), len = 1.15 + 0.85 * hash(i, j, v + 4), x = Math.cos(b) * l * f * 1.12, z = Math.sin(b) * l * f, top = e[1] - 0.02;
+      const pts: V3[] = [[x, top, z], [x + Math.cos(b) * 0.14, top - len * 0.5, z + Math.sin(b) * 0.14], [x + Math.cos(b) * 0.12, top - len, z + Math.sin(b) * 0.12]];
+      k.tube(pts, 0.012, 0.008, '#86ab4e', { seg: 3, sway: 0.34 });
+      for (let q = 0; q < 7; q++) {
+        const t = (q + 0.6) / 7;
+        k.leaves(0.05, 3, q % 2 ? '#a2c763' : '#7fa94b', { at: [x + Math.cos(b) * 0.13 * Math.min(1, t * 2), top - len * t, z + Math.sin(b) * 0.13 * Math.min(1, t * 2)], seed: i * 31 + j * 7 + q, size: 0.085, long: 2.4, hang: 0.9, sway: 0.16 + 0.24 * t, top: '#cde58a' });
+      }
+    }
+  }
+};
+
+/** A desert poplar: silver bark, gold leaves. */
+const poplar = (k: Kit, v: number): void => {
+  k.tube([[0, 0, 0], [0.22, 0.5, 0], [0.04, 1.05, 0.08], [0.3, 1.6, 0], [0.16, 2.1, 0]], 0.23, 0.09, '#a08a72', { seg: 7, grad: [0.62, 1.02] });
+  for (let i = 0; i < 6; i++) {
+    const a = i * 2.1 + v, l = 0.55 + 0.4 * hash(i, v), y = 1.2 + i * 0.2, e: V3 = [0.14 + Math.cos(a) * l, y + 0.5, Math.sin(a) * l];
+    k.tube([[0.14, y, 0], [0.14 + (e[0] - 0.14) * 0.6, y + 0.2, e[2] * 0.6], e], 0.06, 0.025, '#a08a72', { seg: 5 });
+    clump(k, 0.36 + 0.1 * hash(i, v, 3), [e[0], e[1] + 0.12, e[2]], 0.82, '#a8691f', '#dc9f30', '#ffdc70', i + v * 7, { n: 44, size: 0.105, long: 1 });
+  }
+  clump(k, 0.44, [0.18, 2.42, 0], 0.86, '#a8691f', '#dc9f30', '#ffdc70', 50 + v, { n: 50, size: 0.105, long: 1 });
 };
 
 const rock = (k: Kit, v: number, moss: string, stone: string): void => {
-  k.blob(0.62, stone, { at: [0, 0.22, 0], s: [1.15, 0.78, 0.95], rough: 0.5, seed: v * 3 + 1, seg: 8, flat: true, top: moss, grad: [0.6, 1.1] });
-  k.blob(0.34, stone, { at: [0.62, 0.1, 0.24], s: [1.1, 0.75, 1], rough: 0.5, seed: v * 3 + 2, seg: 7, flat: true, grad: [0.6, 1.1] });
-  if (v % 2) k.blob(0.22, stone, { at: [-0.5, 0.06, 0.42], rough: 0.5, seed: v * 3 + 3, seg: 6, flat: true, grad: [0.6, 1.1] });
+  k.blob(0.56, stone, { at: [0, 0.16, 0], s: [1.2, 0.68, 0.95], rough: 0.42, seed: v * 3 + 1, seg: 8, flat: true, top: moss, grad: [0.62, 1.08] });
+  k.blob(0.3, stone, { at: [0.6, 0.07, 0.24], s: [1.1, 0.7, 1], rough: 0.42, seed: v * 3 + 2, seg: 7, flat: true, top: moss, grad: [0.62, 1.08] });
+  if (v % 2) k.blob(0.19, stone, { at: [-0.5, 0.04, 0.42], rough: 0.42, seed: v * 3 + 3, seg: 6, flat: true, grad: [0.62, 1.08] });
 };
 
-const bush = (k: Kit, v: number, a: string, top: string): void => {
-  for (let i = 0; i < 3; i++) {
-    const x = (i - 1) * 0.36, r = 0.32 + 0.12 * hash(v, i);
-    k.blob(r, a, { at: [x, r * 0.62, 0.12 * Math.sin(i * 2 + v)], rough: 0.32, seed: v * 5 + i, seg: 8, top, sway: 0.04, grad: [0.62, 1.04] });
-    k.leaves(r * 1.02, 22, top, { at: [x, r * 0.66, 0.12 * Math.sin(i * 2 + v)], seed: v * 5 + i, size: 0.1, sway: 0.05 });
+const bush = (k: Kit, v: number, inner: string, leaf: string, top: string, dots?: string): void => {
+  const n = 4 + (v % 2);
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.39996 + v, d = i === 0 ? 0 : 0.34 + 0.1 * hash(v, i, 7), r = (i === 0 ? 0.36 : 0.25) + 0.07 * hash(v, i);
+    clump(k, r, [Math.cos(a) * d * 1.15, r * 0.52, Math.sin(a) * d], 0.82, inner, leaf, top, v * 5 + i, { n: 30, size: 0.085, long: 1.5, sway: 0.04 });
+  }
+  if (dots) for (let i = 0; i < 9; i++) {
+    const a = i * 2.4 + v, d = 0.42 * Math.sqrt(hash(v, i, 9));
+    k.ball(0.042, dots, { at: [Math.cos(a) * d, 0.5 - d * 0.42, Math.sin(a) * d + 0.05], seg: 5, sway: 0.05, grad: [0.9, 1.1] });
   }
 };
 
@@ -226,17 +284,19 @@ export const buildProp = (k: Kit, kind: PropKind, v: number, pool: PoolFn): numb
     case 'terrace': terrace(k, v, pool); return 0;
     case 'bamboo': bamboo(k, v); return 1.7;
     case 'pine': pine(k, v); return 1.2;
-    case 'plum': blossom(k, v, '#4b342e', '#f090a8', '#ffb3c4', '#ffe0e6'); return 1.5;
-    case 'maple': blossom(k, v, '#5a3d2e', '#d9562c', '#f0803a', '#ffb454'); return 1.5;
-    case 'rock': rock(k, v, '#8f9a6a', '#8b8378'); return 0.9;
+    case 'plum': blossom(k, v, '#5a4038', '#d9708f', '#ffafc2', '#fff0f1'); return 1.5;
+    case 'maple': blossom(k, v, '#64463a', '#a83a1c', '#e8702a', '#ffb84e', 0.12); return 1.5;
+    case 'willow': willow(k, v); return 1.6;
+    case 'poplar': poplar(k, v); return 1.3;
+    case 'rock': rock(k, v, '#a3a883', '#a59b8c'); return 0.9;
     case 'well': well(k); return 1.1;
     case 'haystack': haystack(k); return 1.1;
     case 'cart': cart(k); return 1;
     case 'fence': fence(k); return 0;
     case 'scarecrow': scarecrow(k); return 0.6;
     case 'shrinelet': shrinelet(k); return 0.9;
-    default: return 0;
+    default: return far(k, kind, v);
   }
 };
 
-export { bush, pine, rock };
+export { broad, bush, pine, poplar, rock, willow };

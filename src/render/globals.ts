@@ -18,6 +18,11 @@ export const G = {
   uMistY: { value: new Vector3(-1.6, -9, 0) },
   uWind: { value: new Vector2(0.5, 0.2) },
   uSnow: { value: 0 },
+  /** Clouds: shaded side, lit side. */
+  uCloudA: { value: new Color(0.5, 0.5, 0.7) },
+  uCloudB: { value: new Color(1, 0.9, 0.85) },
+  /** Keeps figures readable in the dark. */
+  uPop: { value: 0 },
   uSunDir: { value: new Vector3(0.4, 0.8, 0.3) },
   uSunCol: { value: new Color(1, 0.9, 0.7) },
   uSky: { value: new Color(0.5, 0.6, 0.9) },

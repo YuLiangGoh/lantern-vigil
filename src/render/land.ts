@@ -27,17 +27,27 @@ export interface Palette {
   tuft: readonly string[];
 }
 
+/** A bridge: where the walking surface lies above the ground. */
+interface Deck {
+  x: number;
+  z: number;
+  c: number;
+  s: number;
+  len: number;
+  rise: number;
+}
+
 export const PALETTES: Record<Biome, Palette> = {
   village: {
-    a: '#7aa548', b: '#55863c', c: '#b9b552', road: '#c39763', roadDark: '#94694a', stone: '#a79d8c', rock: '#8b7f72', rockDark: '#4d4748',
-    bank: '#9c8355', water: '#3f8b8b', waterDeep: '#1d4d5e', tuft: ['#7fae45', '#5f9440', '#a7b84c', '#8fb552'],
+    a: '#8fb464', b: '#69995a', c: '#cbc47c', road: '#e2c89c', roadDark: '#c49f74', stone: '#cfc6b6', rock: '#a0937f', rockDark: '#5c5352',
+    bank: '#b39c6e', water: '#4b9696', waterDeep: '#235668', tuft: ['#8eb85e', '#6fa256', '#b2c068', '#9cc069'],
   },
   river: {
-    a: '#6a9d60', b: '#477a58', c: '#93ab63', road: '#a39c92', roadDark: '#706a68', stone: '#b5ada0', rock: '#7e7f80', rockDark: '#454a55',
-    bank: '#7f8068', water: '#2f7f86', waterDeep: '#143d54', tuft: ['#6ea65a', '#4f8a57', '#86ad5f', '#5f9a68'],
+    a: '#82ad74', b: '#5b8c6a', c: '#a9bc7c', road: '#c3bbae', roadDark: '#958e88', stone: '#d2cabd', rock: '#939493', rockDark: '#535863',
+    bank: '#98987e', water: '#3a8a92', waterDeep: '#1a4660', tuft: ['#82b26e', '#629a69', '#9abb74', '#74a97a'],
   },
   desert: {
-    a: '#e0b777', b: '#cf9a5f', c: '#eccf95', road: '#b98a5c', roadDark: '#8c5f42', stone: '#c9a47a', rock: '#c07f52', rockDark: '#7d4733',
+    a: '#ecc88f', b: '#dcae74', c: '#f6dfae', road: '#c79c70', roadDark: '#a07450', stone: '#dcbb92', rock: '#c07f52', rockDark: '#7d4733',
     bank: '#b98f5c', water: '#3c8f86', waterDeep: '#1d5560', tuft: ['#b7a255', '#9c9450', '#c9b468', '#a89a58'],
   },
   snow: {
@@ -63,6 +73,7 @@ export class Land {
   private splat: DataTexture;
   private splatData = new Uint8Array(SW * SH * 4);
   hasWater = false;
+  readonly decks: Deck[] = [];
 
   readonly level: LevelDef;
   constructor(level: LevelDef) {
@@ -165,6 +176,36 @@ export class Land {
     const fx = clamp((x - FIELD.x0) / CELL, 0, GW - 1.001), fy = clamp((z - FIELD.z0) / CELL, 0, GH - 1.001);
     const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, a = j * GW + i;
     return lerp(lerp(this.h[a]!, this.h[a + 1]!, u), lerp(this.h[a + GW]!, this.h[a + GW + 1]!, u), v);
+  }
+
+  /** What feet stand on: the ground, or a bridge over it. */
+  floorAt(x: number, z: number): number {
+    let y = this.heightAt(x, z);
+    for (const d of this.decks) {
+      const dx = x - d.x, dz = z - d.z, u = (dx * d.c + dz * d.s) / d.len, v = dz * d.c - dx * d.s;
+      if (Math.abs(u) < 0.5 && Math.abs(v) < 1.35) y = Math.max(y, 0.05 + d.rise * Math.cos(u * Math.PI));
+    }
+    return y;
+  }
+  /** Where roads cross water. */
+  crossings(): { x: number; z: number; r: number; len: number; rise: number }[] {
+    const out: { x: number; z: number; r: number; len: number; rise: number }[] = [];
+    if (!this.hasWater) return out;
+    for (const p of this.roads) {
+      let from = -1;
+      for (let i = 0; i < p.xs.length; i++) {
+        const wet = this.waterDist(p.xs[i]!, p.ys[i]!) < 0.95;
+        if (wet && from < 0) from = i;
+        if ((!wet || i === p.xs.length - 1) && from >= 0) {
+          const ax = p.xs[from]!, az = p.ys[from]!, bx = p.xs[i]!, bz = p.ys[i]!, len = dist(ax, az, bx, bz) + 0.8, x = (ax + bx) / 2, z = (az + bz) / 2;
+          from = -1;
+          if (len < 1.6 || out.some((o) => dist(o.x, o.z, x, z) < 1.6)) continue;
+          out.push({ x, z, r: Math.atan2(bz - az, bx - ax), len, rise: Math.min(0.62, len * 0.1) });
+        }
+      }
+    }
+    for (const o of out) this.decks.push({ x: o.x, z: o.z, c: Math.cos(o.r), s: Math.sin(o.r), len: o.len, rise: o.rise });
+    return out;
   }
 
   /** Darken the ground under something, so it looks planted. */
@@ -342,33 +383,38 @@ const GROUND_COLOR = /* glsl */ `
   vec4 n1 = texture2D(uNoise, p * .031);
   vec4 n2 = texture2D(uNoise, p * .115 + .37);
   vec4 n3 = texture2D(uNoise, p * .46);
-  // Meadow: three tones laid over each other like wash.
+  // Meadow: three tones laid over each other like wash, with dabs of a broad brush on top.
   vec3 land = mix(uB, uA, smoothstep(.3, .66, n1.r * .65 + n2.r * .35));
-  land = mix(land, uC, smoothstep(.56, .84, n2.r * .7 + n3.r * .3) * .55);
-  land *= .84 + .3 * n3.b;
-  land *= mix(1., .92 + .16 * step(.5, n3.r), .5);
+  land = mix(land, uC, smoothstep(.56, .86, n2.r * .7 + n3.r * .3) * .5);
+  vec4 dab = texture2D(uNoise, p * .19 + n2.rb * .03);
+  land *= 1. + (dab.a - .5) * .17 * smoothstep(.05, .3, dab.g);
+  land *= .93 + .14 * n3.b;
   if (uSand > .5) {
     float rip = sin((p.y * 1.7 + p.x * .5 + n2.r * 5.) * 3.2);
-    land *= .95 + .06 * rip;
+    land *= .96 + .05 * rip;
   }
   // Worn ground around buildings and plots.
   float worn = smoothstep(.25, .75, sp.a + (n3.r - .5) * .5);
-  land = mix(land, mix(uRoad, land, .25) * (.86 + .2 * n3.b), worn * .8);
+  land = mix(land, mix(uRoad, land, .3) * (.9 + .12 * n3.b), worn * .72);
   // The road.
-  float e = road - 1.04 - (n2.r - .5) * .62 - (n3.r - .5) * .34;
-  gRoad = 1. - smoothstep(-.1, .09, e);
-  vec3 dirt = mix(uRoadDark, uRoad, smoothstep(.2, .75, n2.r * .5 + n3.b * .5));
-  float rut = smoothstep(.16, .0, abs(abs(road) - .42) - n3.r * .08);
-  dirt *= 1. - rut * .14;
-  dirt *= .93 + .14 * step(.62, n3.a) * smoothstep(.1, .3, n3.g);
+  float e = road - 1.04 - (n2.r - .5) * .55 - (n3.r - .5) * .3;
+  gRoad = 1. - smoothstep(-.08, .07, e);
+  vec3 dirt = mix(uRoadDark, uRoad, smoothstep(.12, .62, n2.r * .62 + n1.b * .38));
+  dirt *= 1. + (dab.a - .5) * .1 * smoothstep(.05, .3, dab.g);
+  dirt = mix(dirt, uRoad * 1.06, smoothstep(.75, .1, road) * .4);
+  float rut = smoothstep(.15, .0, abs(abs(road) - .44) - n3.r * .08);
+  dirt *= 1. - rut * .09;
+  vec4 peb = texture2D(uNoise, p * .62);
+  dirt = mix(dirt, uStone * (.9 + .2 * peb.a), step(.87, peb.a) * smoothstep(.22, .4, peb.g) * .6 * (1. - uPaved));
   // Flagstones: whole slabs where paved, a few stepping stones elsewhere.
   vec4 st = texture2D(uNoise, p * mix(.088, .105, uPaved));
   float slab = smoothstep(.07, .2, st.g);
-  vec3 stone = uStone * (.78 + .36 * st.a) * (.88 + .2 * n3.b);
+  vec3 stone = uStone * (.8 + .3 * st.a) * (.92 + .12 * n3.b);
   float has = max(uPaved, step(.74, st.a) * (1. - uSand));
-  dirt = mix(dirt * mix(1., .72, uPaved), stone, slab * has * smoothstep(1.02, .8, road + (st.a - .5) * .3));
-  // Dark lip of grass hanging over the road's edge.
-  land *= 1. - .3 * smoothstep(.32, .0, e) * (1. - uWhite * .4);
+  dirt = mix(dirt * mix(1., .74, uPaved), stone, slab * has * smoothstep(1.02, .8, road + (st.a - .5) * .3));
+  // A soft worn lip where grass meets the road.
+  dirt *= 1. - .16 * smoothstep(-.3, -.02, e);
+  land *= 1. - .2 * smoothstep(.3, .0, e) * (1. - uWhite * .4);
   vec3 c = mix(land, dirt, gRoad);
   // Banks and the river bed.
   float bk = smoothstep(.75, .18, wd + (n3.r - .5) * .4);
