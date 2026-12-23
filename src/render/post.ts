@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, HalfFloatType, LinearFilter, Mesh, OrthographicCamera, RGBAFormat, Scene, ShaderMaterial, type Texture, Vector2, WebGLRenderTarget, type WebGLRenderer } from 'three';
+import { BufferAttribute, BufferGeometry, Color, HalfFloatType, LinearFilter, Mesh, OrthographicCamera, RGBAFormat, Scene, ShaderMaterial, type Texture, Vector2, Vector4, WebGLRenderTarget, type WebGLRenderer } from 'three';
 import { G } from './globals.ts';
 
 const VERT = 'varying vec2 vUv; void main() { vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }';
@@ -18,6 +18,8 @@ export class Post {
     uExpo: { value: 1 }, uSat: { value: 1 }, uBloom: { value: 0.55 }, uTint: { value: new Color(1, 1, 1) }, uFade: { value: 0 }, uFadeCol: { value: new Color(0, 0, 0) },
     uVig: { value: 0.32 }, uSoft: { value: 0 }, uFlash: { value: 0 }, uGray: { value: 0 },
   };
+  /** Shock waves that bend the picture: middle (0..1), radius in screen heights, strength. */
+  readonly rings = [new Vector4(), new Vector4(), new Vector4()];
   private levels = 5;
   private samples: number;
 
@@ -63,16 +65,28 @@ export class Post {
     });
     this.out = new ShaderMaterial({
       depthTest: false, depthWrite: false,
-      uniforms: { uTex: { value: null }, uGlow: { value: null }, uNoise: G.uNoise, uTime: G.uTime, uAspect: { value: 1 }, uPx: { value: new Vector2() }, ...this.grade },
+      uniforms: { uTex: { value: null }, uGlow: { value: null }, uNoise: G.uNoise, uTime: G.uTime, uAspect: { value: 1 }, uPx: { value: new Vector2() }, uRing: { value: this.rings }, ...this.grade },
       vertexShader: VERT,
       fragmentShader: /* glsl */ `
         varying vec2 vUv;
         uniform sampler2D uTex, uGlow, uNoise;
         uniform float uExpo, uSat, uBloom, uFade, uVig, uAspect, uTime, uSoft, uFlash, uGray;
-        uniform vec3 uTint, uFadeCol; uniform vec2 uPx;
+        uniform vec3 uTint, uFadeCol; uniform vec2 uPx; uniform vec4 uRing[3];
+        vec2 bend(vec2 uv) {
+          vec2 o = vec2(0.);
+          for (int i = 0; i < 3; i++) {
+            vec4 r = uRing[i];
+            if (r.w < .0002) continue;
+            vec2 d = (uv - r.xy) * vec2(uAspect, 1.);
+            float l = max(length(d), 1e-4), k = (l - r.z) / (.02 + r.z * .2);
+            o -= d / l * r.w * exp(-k * k);
+          }
+          return uv + o / vec2(uAspect, 1.);
+        }
         vec3 film(vec3 x) { return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
         void main() {
-          vec3 c = texture2D(uTex, vUv).rgb;
+          vec2 uv = bend(vUv);
+          vec3 c = texture2D(uTex, uv).rgb;
           if (uSoft > .001) {
             // Miniature lens: the far and near edges of the picture go soft.
             float k = smoothstep(.26, .52, abs(vUv.y - .5)) * uSoft;
@@ -80,12 +94,12 @@ export class Post {
               vec3 s = vec3(0.); float w = 0.;
               for (int i = 0; i < 12; i++) {
                 float a = float(i) * 2.39996, r = sqrt((float(i) + .5) / 12.) * 5.5 * k;
-                s += min(texture2D(uTex, vUv + vec2(cos(a), sin(a)) * r * uPx).rgb, vec3(6.)); w += 1.;
+                s += min(texture2D(uTex, uv + vec2(cos(a), sin(a)) * r * uPx).rgb, vec3(6.)); w += 1.;
               }
               c = mix(c, s / w, min(1., k * 2.));
             }
           }
-          c += texture2D(uGlow, vUv).rgb * uBloom;
+          c += texture2D(uGlow, uv).rgb * uBloom;
           c *= uExpo * uTint;
           c = film(c * .72);
           float l = dot(c, vec3(.2126, .7152, .0722));

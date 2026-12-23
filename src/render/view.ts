@@ -12,7 +12,7 @@ import { Kit, lin } from './kit.ts';
 import { FOE_MODELS, type FoeKey } from './models/foes.ts';
 import { HERO_MODELS, MAN_MODELS } from './models/folk.ts';
 import { type Act, type Model, still } from './models/kin.ts';
-import { banner, danceBody, danceHead, dragonBody, dragonHead, ghostGate, plot, post, rooster, SHOTS } from './models/things.ts';
+import { banner, danceBody, danceHead, dragonBody, dragonHead, ghostGate, lionHead, plot, post, rooster, SHOTS } from './models/things.ts';
 import { MASTERY_MODELS, TOWER_MODELS, type TowerModel } from './models/towers.ts';
 import type { Quality, Stage } from './stage.ts';
 import type { World } from './world.ts';
@@ -91,7 +91,7 @@ const GLOW: Partial<Record<ShotKind, [RGB, number, number]>> = {
 
 export class View {
   readonly cast = new Cast();
-  readonly fx = new Fx();
+  readonly fx: Fx;
   readonly marks = new Marks();
   readonly beams = new Beams();
   readonly bars = new Bars();
@@ -128,11 +128,15 @@ export class View {
   crow = -1;
   /** Real time since the last frame, for things that move while the battle is paused. */
   private real = 0;
+  /** The lion that appears over Master Fong when he roars. */
+  private spirits: { id: number; x: number; z: number; t: number; life: number }[] = [];
 
   constructor(stage: Stage, world: World, sim: Sim, quality: Quality) {
     this.stage = stage;
     this.world = world;
     this.sim = sim;
+    this.fx = new Fx(quality === 'high' ? 2 : 1);
+    stage.moon = 0;
     this.fx.amount = quality === 'low' ? 0.45 : quality === 'medium' ? 0.75 : 1;
     stage.scene.add(this.cast.group, this.marks.batch.mesh, this.beams.batch.mesh, this.fx.batch.mesh, this.bars.batch.mesh);
   }
@@ -153,6 +157,8 @@ export class View {
     this.puppets.clear();
     this.frames.clear();
     this.fallen.length = 0;
+    this.spirits.length = 0;
+    this.stage.moon = this.sim.s.moon > 0 ? 1 : 0;
     this.fx.clear();
     this.marks.clear();
     this.beams.clear();
@@ -184,6 +190,9 @@ export class View {
     this.drawPreview();
     for (const l of s.lions) this.drawLion(l);
     this.drawFallen(dt);
+    this.drawSpirits(dt);
+    stage.moon = damp(stage.moon, s.moon > 0 ? 1 : 0, s.moon > 0 ? 3.2 : 1.5, dt);
+    this.drawMoon();
     this.drawLights();
     if (this.crow >= 0) this.drawRooster();
     for (const [id, p] of this.puppets) if (p.seen !== this.n) this.puppets.delete(id);
@@ -248,7 +257,7 @@ export class View {
       this.lamps.set(key, w);
       L.add(m[0], m[1], m[2], m[3][0], m[3][1], m[3][2], w * P, 0.42);
     }
-    if (s.moon > 0) L.add(0, 0, 34, 0.5, 0.62, 0.95, 0.55 * clamp01(s.moon), 0.9);
+    if (stage.moon > 0.01) L.add(0, 0, 36, 0.52, 0.68, 1.05, 0.58 * stage.moon, 0.95);
   }
   private memo = new Map<string, [number, number, number, RGB]>();
 
@@ -375,7 +384,7 @@ export class View {
       roll += Math.sin(p.t * 7) * 0.05;
       if (e.stun > 0.25) for (let i = 0; i < 3; i++) {
         const w = this.clock * 5 + i * 2.094, R = def.r * 0.72;
-        this.fx.add({ x: p.x + Math.cos(w) * R, y: y + m.tall + 0.16, z: p.z + Math.sin(w) * R * 0.8, s: 0.1, life: 0.001 + dt * 1.02, r: 2.4, g: 1.9, b: 0.6, add: 0.6, f: F.star, rot: w });
+        this.fx.now({ x: p.x + Math.cos(w) * R, y: y + m.tall + 0.16, z: p.z + Math.sin(w) * R * 0.8, s: 0.11, r: 2.1, g: 1.6, b: 0.5, a: 0.75, add: 0.5, f: F.star, rot: w });
       }
     }
     if (e.fear > 0) this.often(9, () => this.fx.add({ x: p.x + (Math.random() - 0.5) * 0.4, y: y + m.tall, z: p.z, vx: (Math.random() - 0.5) * 2, vy: 2, grav: 7, s: 0.07, life: 0.45, r: 0.5, g: 1.2, b: 2, add: 0.4, f: F.drop }));
@@ -419,13 +428,14 @@ export class View {
       roll += Math.sin(this.clock * 7) * 0.06;
       for (let i = 0; i < 3; i++) {
         const w = this.clock * 5 + i * 2.094;
-        this.fx.add({ x: p.x + Math.cos(w) * 0.3, y: y + model.tall + 0.12, z: p.z + Math.sin(w) * 0.24, s: 0.085, life: 0.001 + dt * 1.02, r: 2.4, g: 1.9, b: 0.6, add: 0.6, f: F.star, rot: w });
+        this.fx.now({ x: p.x + Math.cos(w) * 0.3, y: y + model.tall + 0.12, z: p.z + Math.sin(w) * 0.24, s: 0.09, r: 2.1, g: 1.6, b: 0.5, a: 0.75, add: 0.5, f: F.star, rot: w });
       }
     }
     if (s.feast > 0 && m.st !== 'down') {
       [r, g, b, a] = [1.2, 0.7, 0.2, 0.2 + 0.06 * Math.sin(this.clock * 8 + m.id)];
       this.often(4, () => this.fx.add({ x: p.x + (Math.random() - 0.5) * 0.5, y: y + 0.4 + Math.random() * 0.8, z: p.z + 0.1, vy: 0.9, s: 0.08, s1: 0.02, life: 0.7, r: 2.2, g: 1.3, b: 0.4, add: 0.9, f: F.star }));
     }
+    if (s.moon > 0 && m.hp < m.max && m.st !== 'down') this.often(3, () => this.fx.add({ x: p.x + (Math.random() - 0.5) * 0.6, y: y + 0.4 + Math.random() * 0.8, z: p.z + 0.15, vy: 0.8, s: 0.11, s1: 0.04, life: 0.8, r: 0.9, g: 1.6, b: 2.2, add: 0.8, f: F.plus }));
     if (m.stand > 0) [r, g, b, a] = [1.3, 0.25, 0.12, 0.42];
     if (fast) {
       gone = 0.15;
@@ -447,10 +457,11 @@ export class View {
     this.crowd(key, model.build, hero ? 3 : 60, 'friend').add(pose, p.x, y, p.z, p.turn, lean, roll, size, pose.flat, gone, m.k === 'warden' ? 0 : 0.6, hash(m.id) * 3, r, g, b, a);
     const gy = this.ground(p.x, p.z);
     this.marks.put(K.shadow, p.x, gy, p.z, model.foot * 1.2, [0.04, 0.03, 0.09], 0.5);
+    if (s.feast > 0 && m.st !== 'down') this.marks.put(K.disc, p.x, gy, p.z, 0.95 + 0.06 * Math.sin(this.clock * 5 + m.id), [1.5, 0.9, 0.28], 0.5 * clamp01(s.feast), 0.85);
     if (hero) {
       const c: RGB = this.chosen === m.id ? [1.5, 1.15, 0.45] : [0.95, 0.7, 0.3];
       this.marks.put(K.foot, p.x, gy, p.z, model.foot * (this.chosen === m.id ? 1.5 + 0.06 * Math.sin(this.clock * 5) : 1.32), c, this.chosen === m.id ? 0.95 : 0.5, 0.4);
-      if (hero.shield > 0) this.fx.add({ x: p.x, y: y + 0.75, z: p.z, s: 1.05, life: 0.001 + dt * 1.02, r: 1.5, g: 1.05, b: 0.35, a: 0.4, add: 0.9, f: F.ring });
+      if (hero.shield > 0) this.fx.now({ x: p.x, y: y + 0.75, z: p.z, s: 1.05 + 0.03 * Math.sin(this.clock * 6), r: 1.5, g: 1.05, b: 0.35, a: 0.34, add: 0.9, f: F.ring });
       if (hero.going && !fast) this.marks.put(K.aim, hero.tx, this.ground(hero.tx, hero.ty), hero.ty, 0.42, [1.3, 0.95, 0.35], 0.8, 0.4, this.clock);
     }
     const k = clamp01(m.hp / m.max);
@@ -527,7 +538,7 @@ export class View {
         this.stage.lights.add(p.x, p.z, 1.3 + t.heat, 1.2, 0.8, 0.4, 0.5 + t.heat * 0.6);
         this.often(18 + t.heat * 30, () => this.fx.add({ x: p.x, y: ey, z: p.z, vx: (Math.random() - 0.5) * 4, vy: 1 + Math.random() * 2.5, vz: (Math.random() - 0.5) * 4, grav: 7, s: 0.05, life: 0.35, long: 0.05, r: 4, g: 2.4, b: 0.8, add: 1, f: F.spark }));
       });
-      if (t.foe) this.fx.add({ x: t.x + fx * 1.6, y: top, z: t.y + fz * 1.6, s: 0.5 + t.heat * 0.5, life: 0.001 + dt * 1.02, r: 1.8, g: 1.3, b: 0.7, a: 0.5, add: 1, f: F.glow });
+      if (t.foe) this.fx.now({ x: t.x + fx * 1.6, y: top, z: t.y + fz * 1.6, s: 0.55 + t.heat * 0.5, r: 1.8, g: 1.3, b: 0.7, a: 0.28, add: 1, f: F.glow });
     }
     if (t.m === 'pagoda' && t.sk[1] > 0) this.marks.put(K.seal, t.x, y, t.y, 7 * S.s.mods.shrineRange, [0.9, 0.6, 0.25], 0.09 + 0.03 * Math.sin(this.clock), 0.8, this.clock * 0.06);
     if (this.flagOf === t.id && t.k === 'guard') {
@@ -760,6 +771,42 @@ export class View {
     }
   }
 
+  /** A golden lion's head, four times the size of a man, that opens its mouth and fades. */
+  private drawSpirits(dt: number): void {
+    this.spirits = this.spirits.filter((q) => (q.t += dt) < q.life);
+    if (!this.spirits.length) return;
+    const pose = this.pose, e = this.stage.rig.cam.matrixWorld.elements, turn = Math.atan2(e[8]!, e[10]!);
+    for (const q of this.spirits) {
+      const u = q.t / q.life, up = 1 - (1 - clamp01(u * 4)) ** 3, open = smooth(0.1, 0.22, u) * (1 - smooth(0.62, 0.8, u)), y = this.ground(q.x, q.z);
+      pose.reset();
+      pose.rx[0] = -0.16 * open + Math.sin(this.clock * 38) * 0.035 * open;
+      pose.rz[0] = Math.sin(this.clock * 31) * 0.03 * open;
+      pose.rx[1] = 0.12 + open * 0.85;
+      this.crowd('lion-spirit', lionHead, 2).add(pose, q.x, y + 0.5 + up * 1.5, q.z, turn, -0.42, 0, 0.6 + up * 2.3 + open * 0.25, 1, 1.04 * smooth(0.66, 1, u), 1, 3, 1.7, 1.05, 0.3, 0.2);
+      this.stage.lights.add(q.x, q.z, 8, 1.4, 0.9, 0.35, 0.55 * up * (1 - smooth(0.6, 1, u)));
+      if (open > 0.3) this.often(70, () => {
+        const w = Math.random() * 6.283, v = 9 + Math.random() * 7;
+        this.fx.add({ x: q.x + Math.cos(w) * 1.2, y: y + 0.5 + Math.random() * 1.4, z: q.z + Math.sin(w) * 1.2, vx: Math.cos(w) * v, vz: Math.sin(w) * v, drag: 1.6, s: 0.055, long: 0.09, life: 0.45, r: 2.6, g: 1.7, b: 0.6, add: 1, f: F.spark });
+      });
+    }
+  }
+
+  /** The rabbit's moon hangs over the far edge of the map and lets its light fall in shafts. */
+  private drawMoon(): void {
+    const k = this.stage.moon, { fx } = this;
+    if (k < 0.02) return;
+    const e = this.stage.rig.cam.matrixWorld.elements, l = Math.hypot(e[8]!, e[10]!) || 1, ux = -e[8]! / l, uz = -e[10]! / l, far = Math.abs(ux) * 17 + Math.abs(uz) * 8.6, off = Math.abs(ux) * 4.6 + Math.abs(uz) * 10.4;
+    // To the right of the clock of the night.
+    const x = ux * far - uz * off, z = uz * far + ux * off, y = lerp(-2.5, 4.2, smooth(0, 1, k)), breath = 1 + 0.02 * Math.sin(this.clock * 1.4);
+    fx.now({ x, y, z, s: 7.4 * breath, r: 0.45, g: 0.66, b: 1.25, a: 0.42 * k, add: 1, f: F.glow });
+    fx.now({ x, y, z, s: 2.7, r: 0.98, g: 1.02, b: 1.12, a: 0.97 * k, add: 0.05, f: F.moonface, rot: -0.12 });
+    for (let i = 0; i < 7; i++) {
+      const s = (i - 3) * 5.4 + Math.sin(this.clock * 0.25 + i) * 0.8, d = 6 + 5 * hash(i, 4);
+      this.beams.line(x - uz * s - ux * (far + d), 0, z + ux * s - uz * (far + d), x - uz * s * 0.16, y, z + ux * s * 0.16, 1.1 + hash(i, 5), [0.55, 0.78, 1.45], k * (0.1 + 0.045 * Math.sin(this.clock * 0.9 + i * 1.7)), 2);
+    }
+    this.often(34, () => fx.add({ x: (Math.random() - 0.5) * 40, y: 3.5 + Math.random() * 3, z: (Math.random() - 0.5) * 24, vx: 0.3, vy: -1.1, s: 0.05 + Math.random() * 0.09, s1: 0, life: 2.6, fade: 0.2, r: 1.3, g: 1.7, b: 2.6, add: 1, f: Math.random() < 0.3 ? F.star : F.glow }));
+  }
+
   private drawRooster(): void {
     const g = this.sim.level.scenery.props?.find((p) => p.k === 'gate'), pose = this.pose, t = this.clock;
     const x = g?.x ?? 0, z = g?.y ?? 0, call = Math.sin(clamp01(this.crow) * Math.PI);
@@ -782,6 +829,15 @@ export class View {
     if (!force && this.clock - this.said < 0.45) return;
     this.said = this.clock;
     this.fx.add({ x, y, z, vy: 1.5, drag: 2.4, s: s * 1.5, s1: s, life: 0.85, r: color[0], g: color[1], b: color[2], f: glyph(c), rot: (Math.random() - 0.5) * 0.5, spin: 0 });
+  }
+  /** Brush characters side by side, each one stamped down a moment after the last. */
+  private words(t: string, x: number, y: number, z: number, c: RGB, s: number, life = 1.25): void {
+    const e = this.stage.rig.cam.matrixWorld.elements, list = [...t];
+    list.forEach((ch, i) => {
+      const o = (i - (list.length - 1) / 2) * s * 1.72;
+      this.fx.add({ x: x + e[0]! * o, y: y + e[1]! * o, z: z + e[2]! * o, vy: 0.35, s: s * 2.3, s1: s, pop: 0.14, fade: 0.06, life, wait: i * 0.13, r: c[0], g: c[1], b: c[2], f: glyph(ch), rot: i % 2 ? -0.06 : 0.07 });
+    });
+    this.said = this.clock + 0.4;
   }
   private blast(x: number, z: number, r: number, hot: RGB, big: number): void {
     const fx = this.fx, y = this.ground(x, z), R = Math.random;
@@ -905,6 +961,7 @@ export class View {
         marks.add(K.crack, x, y, z, ev.r! * 1.1, ev.r! * 1.15, 3.5, [0.05, 0.04, 0.09], 0.7);
         this.flare(x, z, 7, [0.6, 0.85, 1.5], 1.5, 0.3);
         this.say('雷', x, y + 2.3, z, [0.75, 0.95, 1.9], 0.95, true);
+        this.stage.shock(x, y + 0.6, z, ev.r! * 1.8, 0.4, 0.4);
         this.shake(0.3);
         break;
       }
@@ -917,6 +974,7 @@ export class View {
         });
         if (ev.k === 'palm') this.say('震', x, y + 1.9, z, [1.6, 1.0, 0.35]);
         if (ev.k === 'stomp') this.say('震', x, y + 3.2, z, [1.4, 1.3, 0.5], 1, true);
+        if (ev.k === 'stomp') this.stage.shock(x, y + 0.3, z, ev.r! * 1.6, 0.8, 0.45);
         this.shake(ev.k === 'stomp' ? 0.42 : ev.k === 'palm' ? 0.08 : 0.1);
         break;
       case 'mandown': {
@@ -994,7 +1052,16 @@ export class View {
         this.say('破', x, y + 2, z, [0.9, 1.7, 0.6], 0.8, true);
         break;
       }
-      case 'heal': fx.many(5, () => ({ x: x + (R() - 0.5) * 0.7, y: y + 0.4 + R() * 0.8, z: z + 0.15, vy: 1.1, s: 0.1, s1: 0.05, life: 0.75, r: 0.55, g: 1.9, b: 0.7, add: 0.5, f: F.plus, wait: R() * 0.2 })); break;
+      case 'heal': if (ev.k === 'feast') {
+        // A bowl for everyone, as soon as the ring from the kitchen gets there.
+        const h = this.sim.s.hero, wait = h ? Math.hypot(h.x - x, h.y - z) / 24 : 0;
+        fx.add({ x, y: y + 1.75, z, vy: 0.22, s: 0.05, s1: 0.42, pop: 0.16, life: 1.5, wait, f: F.bowl });
+        fx.add({ x, y: y + 1, z, s: 0.5, s1: 1.5, pop: 0.5, life: 0.6, wait, r: 1.8, g: 1.1, b: 0.35, add: 1, f: F.glow });
+        for (let i = 0; i < 5; i++) fx.add({ x: x + (R() - 0.5) * 0.7, y: y + 0.9, z: z + (R() - 0.5) * 0.4, vy: 2.6 + R(), s: 0.05, long: 0.22, life: 0.55, wait: wait + R() * 0.15, r: 2.4, g: 1.5, b: 0.5, add: 1, f: F.ray });
+        marks.add(K.wave, x, y, z, 0.2, 1.1, 0.5, [2, 1.3, 0.4], 0.9, 0.8, 0, wait);
+        break;
+      }
+      fx.many(5, () => ({ x: x + (R() - 0.5) * 0.7, y: y + 0.4 + R() * 0.8, z: z + 0.15, vy: 1.1, s: 0.1, s1: 0.05, life: 0.75, r: 0.55, g: 1.9, b: 0.7, add: 0.5, f: F.plus, wait: R() * 0.2 })); break;
       case 'seal': {
         this.beams.line(x, y + 0.8, z, ev.tx!, this.ground(ev.tx!, ev.ty!) + 4, ev.ty!, 0.4, [1.8, 1.1, 0.4], 0.9, 1);
         marks.add(K.seal, x, y, z, 1.6, 0.5, 0.7, [1.9, 1.2, 0.4], 1, 0.9, -5);
@@ -1047,6 +1114,7 @@ export class View {
           p.castLen = 1.25;
         }
         for (let i = 0; i < 4; i++) marks.add(K.wave, x, y, z, 0.6, ev.r! * (ev.k === 'nian' ? 1.6 : 1.1), 0.75, ev.k === 'nian' ? [0.7, 0.9, 2.2] : [1.3, 0.9, 0.6], 0.8, 0.7, 0, i * 0.13);
+        for (let i = 0; i < (ev.k === 'nian' ? 3 : 2); i++) this.stage.shock(x, y + 1.4, z, ev.r! * (ev.k === 'nian' ? 2 : 1.3), ev.k === 'nian' ? 1 : 0.6, 0.6, i * 0.2);
         this.shake(ev.k === 'nian' ? 0.75 : 0.35);
         if (ev.k === 'nian') this.say('年', x, y + 4.4, z, [1, 1.2, 2.2], 1.4, true);
         break;
@@ -1086,23 +1154,70 @@ export class View {
     switch (ev.k) {
       case 'mei1': ring([2.2, 1, 0.3], 1.9); flames(26, 1.7, [3.2, 1.2, 0.3]); this.flare(x, z, 3, [1.4, 0.7, 0.25], 1.2, 0.3); break;
       case 'mei2': case 'wok2': ring([1.4, 1.5, 0.5], 4, 0.7); break;
-      case 'mei!': this.say('龙', x, y + 2.6, z, [2, 0.9, 0.3], 1.1, true); this.say('火', x, y + 2.6, z, [2, 0.9, 0.3], 1.1); ring([2.4, 1.1, 0.3], 3, 0.7); this.shake(0.3); break;
-      case 'wok!':
-        ring([2, 1.3, 0.4], 12, 0.9);
-        ring([2, 1.3, 0.4], 7, 0.7);
-        this.confetti(x, y + 1.4, z, 40, 5, [rgb('#e8322a'), rgb('#ffcb52'), rgb('#7fd06a')], 1.6);
-        this.shake(0.2);
+      case 'mei!':
+        this.words('火龙', x, y + 3.1, z, [2.2, 0.9, 0.3], 0.95);
+        ring([2.6, 1.2, 0.35], 5, 0.7);
+        ring([2.6, 1.2, 0.35], 3, 0.5);
+        flames(34, 1.8, [3.4, 1.3, 0.3]);
+        this.flare(x, z, 9, [1.5, 0.75, 0.28], 1.4, 0.6);
+        this.stage.shock(x, y + 0.8, z, 6, 0.6);
+        this.shake(0.35);
         break;
+      case 'wok!': {
+        // The gong of the kitchen: gold rings run over the whole map, steam rises, and every fighter gets a bowl.
+        for (let i = 0; i < 3; i++) marks.add(K.wave, x, y, z, 0.6, 27, 1.5, [2.4, 1.5, 0.45], 0.95 - i * 0.2, 0.85, 0, i * 0.14);
+        marks.add(K.seal, x, y, z, 0.7, 3.2, 1.7, [2.1, 1.35, 0.4], 0.95, 0.9, 0.9);
+        fx.add({ x, y: y + 1.3, z, s: 1, s1: 4.6, pop: 0.4, life: 0.7, r: 2.2, g: 1.4, b: 0.5, a: 0.9, add: 1, f: F.glow });
+        fx.add({ x, y: y + 2.1, z, vy: 0.3, s: 0.1, s1: 1.05, pop: 0.12, life: 1.9, f: F.bowl });
+        fx.many(34, () => ({ x: x + (R() - 0.5) * 1.7, y: y + 1.9 + R() * 0.4, z: z + (R() - 0.5) * 0.8, vx: (R() - 0.5) * 0.7, vy: 1.5 + R() * 1.6, drag: 0.7, s: 0.22, s1: 0.95, life: 1.3 + R() * 0.7, wait: R() * 0.7, fade: 0.2, r: 1.15, g: 1.1, b: 1, a: 0.4, f: F.smoke, rot: R() * 6, spin: 0.5 }));
+        this.words('开饭', x, y + 4.1, z, [2.1, 1.35, 0.4], 1.05, 1.6);
+        this.confetti(x, y + 1.6, z, 46, 6, [rgb('#e8322a'), rgb('#ffcb52'), rgb('#7fd06a'), rgb('#fff4e0')], 1.7);
+        this.flare(x, z, 24, [1.3, 0.85, 0.35], 1.1, 1.1);
+        this.stage.shock(x, y + 1, z, 20, 0.5, 0.9);
+        this.shake(0.3);
+        break;
+      }
       case 'fong2': marks.add(K.seal, x, y, z, 0.5, 1.4, 0.8, [1.8, 1.2, 0.35], 0.9, 0.9, 2); break;
       case 'fong!':
-        for (let i = 0; i < 5; i++) marks.add(K.wave, x, y, z, 0.5, 6.2, 0.7, [2, 1.2, 0.35], 0.85, 0.8, 0, i * 0.11);
-        this.say('吼', x, y + 3, z, [2, 1.1, 0.3], 1.2, true);
-        this.shake(0.55);
+        this.spirits.push({ id: ev.id ?? 0, x, z, t: 0, life: 1.7 });
+        for (let i = 0; i < 6; i++) {
+          marks.add(K.wave, x, y, z, 0.8, 6.6, 0.62, [2.8, 1.7, 0.45], 1, 0.85, 0, 0.18 + i * 0.12);
+          this.stage.shock(x, y + 1, z, 8.5, 1 - i * 0.1, 0.5, 0.18 + i * 0.16);
+        }
+        marks.add(K.crack, x, y, z, 3.4, 3.4, 3.4, [0.06, 0.045, 0.045], 0.75, 0, 0, 0.18);
+        fx.many(52, () => {
+          const w = R() * 6.283, v = 7 + R() * 5;
+          return { x: x + Math.cos(w) * 0.8, y: y + 0.16, z: z + Math.sin(w) * 0.8, vx: Math.cos(w) * v, vy: 0.5 + R(), vz: Math.sin(w) * v, drag: 1.9, s: 0.3, s1: 1.15, life: 0.8 + R() * 0.4, wait: 0.16 + R() * 0.34, r: 0.78, g: 0.67, b: 0.5, a: 0.5, f: F.smoke, rot: R() * 6, spin: 1 };
+        });
+        fx.many(46, (_r, i) => {
+          const w = R() * 6.283, v = 6 + R() * 8;
+          return { x: x + Math.cos(w), y: y + 0.4 + R(), z: z + Math.sin(w), vx: Math.cos(w) * v, vy: 1.4 + R() * 2.4, vz: Math.sin(w) * v, drag: 1.3, grav: 2.4, s: 0.13, life: 1.5 + R(), wait: 0.16 + R() * 0.4, r: i % 3 ? 0.62 : 0.95, g: i % 3 ? 0.68 : 0.55, b: 0.2, f: i % 4 ? F.leaf : F.paper, rot: R() * 6, spin: (R() - 0.5) * 14, floor: y + 0.05 };
+        });
+        {
+          const m = this.stage.rig.cam.matrixWorld.elements, s = this.stage.rig.toScreen(x, y, z).x > this.stage.w * 0.7 ? -3 : 3;
+          this.words('吼', x + m[0]! * s, y + 4.9 + m[1]! * s, z + m[2]! * s, [2.4, 1.2, 0.3], 1.3, 1.5);
+        }
+        this.shake(0.8);
         break;
-      case 'rabbit!': marks.add(K.wave, x, y, z, 1, 24, 1.6, [0.8, 1.1, 2], 0.8, 0.9); fx.many(60, () => ({ x: (R() - 0.5) * 38, y: 3 + R() * 6, z: (R() - 0.5) * 22, vy: -0.6, s: 0.16, s1: 0, life: 2.4, r: 1.2, g: 1.6, b: 2.6, add: 1, f: F.star, wait: R() })); break;
+      case 'rabbit!':
+        for (let i = 0; i < 3; i++) marks.add(K.wave, x, y, z, 1, 30, 1.9, [1, 1.45, 2.7], 0.95 - i * 0.22, 0.9, 0, i * 0.22);
+        marks.add(K.seal, x, y, z, 0.6, 3, 1.8, [0.95, 1.4, 2.5], 0.95, 0.9, -0.8);
+        fx.add({ x, y: y + 1, z, s: 0.6, s1: 5, pop: 0.5, life: 0.9, r: 1, g: 1.4, b: 2.6, a: 0.8, add: 1, f: F.glow });
+        fx.many(30, () => ({ x: x + (R() - 0.5) * 1.8, y: y + R(), z: z + (R() - 0.5) * 1.4, vy: 3 + R() * 4, s: 0.06, long: 0.16, life: 0.9, wait: R() * 0.4, r: 1.3, g: 1.8, b: 3, add: 1, f: F.ray }));
+        fx.many(80, () => ({ x: (R() - 0.5) * 40, y: 3 + R() * 6, z: (R() - 0.5) * 24, vy: -0.9, s: 0.19, s1: 0, life: 2.4, r: 1.3, g: 1.75, b: 2.8, add: 1, f: F.star, wait: R() * 1.2 }));
+        this.words('满月', x, y + 3.2, z, [1.25, 1.6, 2.5], 1.05, 1.6);
+        this.flare(x, z, 26, [0.6, 0.85, 1.5], 0.9, 1.3);
+        this.stage.shock(x, y + 1, z, 24, 0.45, 1.1);
+        break;
       case 'bai1': ring([0.9, 1.5, 2.6], 1.6, 0.35); break;
       case 'bai2': ring([0.9, 1.5, 2.6], 1.2, 0.3); break;
-      case 'bai!': this.say('剑', x, y + 3, z, [0.9, 1.5, 2.4], 1.2, true); this.shake(0.25); break;
+      case 'bai!':
+        this.words('万剑', x, y + 3.6, z, [1, 1.6, 2.6], 1);
+        ring([1, 1.7, 2.9], r * 1.25, 0.6);
+        this.flare(x, z, 8, [0.6, 0.9, 1.6], 1.2, 0.6);
+        this.stage.shock(x, y + 0.6, z, 6, 0.55);
+        this.shake(0.3);
+        break;
       case 'zhong1': marks.add(K.seal, x, y, z, 1.3, 0.4, 0.5, [0.4, 1.8, 1.2], 0.9, 0.9, -4); this.say('收', x, y + 2.2, z, [0.6, 1.8, 1.2], 0.9, true); break;
       case 'zhong2': {
         const h = this.sim.s.hero;
@@ -1113,7 +1228,19 @@ export class View {
         this.flare(x, z, 3, [1.4, 0.6, 0.2], 1.2, 0.5);
         break;
       }
-      case 'zhong!': ring([0.5, 2, 1.4], 2.8, 0.7); this.shake(0.4); break;
+      case 'zhong!':
+        this.words('鬼门', x, y + 4.4, z, [0.7, 2.1, 1.5], 1.05, 1.5);
+        ring([0.5, 2.2, 1.5], 4.4, 0.8);
+        ring([0.5, 2.2, 1.5], 2.8, 0.6);
+        marks.add(K.crack, x, y, z, 2.8, 2.8, 4, [0.03, 0.08, 0.07], 0.75);
+        fx.many(30, () => {
+          const w = R() * 6.283, d = 0.6 + R() * 1.7;
+          return { x: x + Math.cos(w) * d, y: y + 0.1, z: z + Math.sin(w) * d, vx: Math.cos(w) * 1.4, vy: 2 + R() * 3, vz: Math.sin(w) * 1.4, s: 0.4, s1: 0.06, life: 0.7 + R() * 0.4, wait: R() * 0.35, r: 0.35, g: 2.2, b: 1.5, add: 1, f: F.flame };
+        });
+        this.flare(x, z, 9, [0.35, 1.3, 0.95], 1.3, 0.8);
+        this.stage.shock(x, y + 0.6, z, 7, 0.7, 0.6, 0.12);
+        this.shake(0.5);
+        break;
       case 'sunshot': {
         const f = this.frames.get(ev.id!);
         if (f) f.since = 0;
@@ -1151,6 +1278,7 @@ export class View {
         this.blast(x, z, r, [3.4, 1.7, 0.5], big);
         this.confetti(x, y + 0.4, z, ev.k === 'rain' ? 9 : 15, 3.4, [rgb('#e8322a'), rgb('#d8242a'), rgb('#ffcb52')], 5);
         if (ev.k === 'cracker' && R() < 0.34) this.say('爆', x, y + 1.8, z, [2.1, 0.7, 0.25], 0.72);
+        if (ev.k === 'crow') this.stage.shock(x, y + 0.5, z, r * 1.9, 0.5, 0.4);
         this.shake(ev.k === 'crow' ? 0.3 : ev.k === 'rain' ? 0.12 : 0.1);
         break;
       }

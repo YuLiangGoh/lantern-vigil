@@ -1,4 +1,5 @@
 import { DirectionalLight, HalfFloatType, HemisphereLight, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderTarget, type WebGLRenderer } from 'three';
+import { ENEMIES } from '../data/enemies.ts';
 import type { EnemyId, HeroId, MasteryId, PropKind, TowerId } from '../data/types.ts';
 import { Cast, Crowd, Pose } from './crowd.ts';
 import { G } from './globals.ts';
@@ -103,7 +104,7 @@ export class Portraits {
   }
 
   private shoot(key: PicKey): string {
-    const [kind, id] = key.split(':') as [string, string], pose = this.pose, act = still(), SIZE = kind === 'hero' ? LARGE : SMALL;
+    const [kind, id] = key.split(':') as [string, string], pose = this.pose, act = still(), SIZE = kind === 'hero' || kind === 'bust' || (kind === 'foe' && ENEMIES[id as EnemyId].boss) ? LARGE : SMALL;
     this.raw.setSize(SIZE, SIZE);
     this.flat.setSize(SIZE, SIZE);
     let build: (k: Kit) => void = () => {}, size = 1, turn = 0.42, pitch = 0.2, from = 0, zoom = 1.06;

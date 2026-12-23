@@ -2,7 +2,7 @@ import { Color, DirectionalLight, HemisphereLight, PCFShadowMap, Scene, Vector3,
 import type { Biome } from '../data/types.ts';
 import { CameraRig } from './camera.ts';
 import { G } from './globals.ts';
-import { lookAt, makeLook } from './hours.ts';
+import { lookAt, makeLook, moonlit } from './hours.ts';
 import { LightMap } from './lightmap.ts';
 import { Post } from './post.ts';
 import { Sky } from './sky.ts';
@@ -26,6 +26,8 @@ export class Stage {
   readonly fill = new HemisphereLight(0xffffff, 0xffffff, 1);
   readonly look = makeLook();
   hour = 0;
+  /** 0..1, how much the rabbit's moon has taken over the light. */
+  moon = 0;
   biome: Biome = 'village';
   quality: Quality;
   /** Falls when frames take too long, so weak devices stay smooth. */
@@ -80,6 +82,7 @@ export class Stage {
   private tmp = new Color();
   private setLight(): void {
     const l = lookAt(this.hour, this.biome, this.look);
+    if (this.moon > 0.002) moonlit(l, this.moon);
     this.dir.set(Math.cos(l.az * DEG) * Math.cos(l.el * DEG), Math.sin(l.el * DEG), Math.sin(l.az * DEG) * Math.cos(l.el * DEG));
     this.sun.position.copy(this.dir).multiplyScalar(60);
     this.sun.color.copy(l.sun);
@@ -96,7 +99,7 @@ export class Stage {
     G.uSky.value.copy(l.sky).multiplyScalar(l.fill * 0.62);
     this.post.grade.uExpo.value = l.expo;
     this.post.grade.uSat.value = l.sat;
-    const day = this.hour < 1.5 || this.hour > 4.95 ? 1 : 0;
+    const day = this.moon < 0.5 && (this.hour < 1.5 || this.hour > 4.95) ? 1 : 0;
     this.sky.apply(l, this.dir, day);
     this.renderer.setClearColor(this.tmp.copy(l.mist), 1);
   }
@@ -106,10 +109,29 @@ export class Stage {
     return this.look.lamp;
   }
 
+  private shocks: { x: number; y: number; z: number; r: number; p: number; t: number; life: number }[] = [];
+  /** A ring that runs outward and bends the picture. `r` is how far it gets in map units, `p` 0..1 how hard it pushes. */
+  shock(x: number, y: number, z: number, r: number, p: number, life = 0.55, wait = 0): void {
+    if (this.shocks.length > 5) this.shocks.shift();
+    this.shocks.push({ x, y, z, r, p: p * this.rig.shakeScale, t: -wait, life });
+  }
+  private bend(dt: number): void {
+    const { rings } = this.post, { rig } = this;
+    this.shocks = this.shocks.filter((s) => (s.t += dt) < s.life);
+    let n = 0;
+    for (const s of this.shocks) {
+      if (s.t < 0 || n >= rings.length) continue;
+      const k = s.t / s.life, at = rig.toScreen(s.x, s.y, s.z);
+      rings[n++]!.set(at.x / this.w, 1 - at.y / this.h, (s.r * rig.scale * (1 - (1 - k) ** 2)) / this.h, 0.03 * s.p * (1 - k) ** 1.5);
+    }
+    while (n < rings.length) rings[n++]!.w = 0;
+  }
+
   /** Lights must be filled in (between `lights.begin()` and here) before calling this. */
   render(dt: number): void {
     G.uTime.value += dt;
     this.rig.update(dt);
+    this.bend(dt);
     this.setLight();
     this.renderer.info.reset();
     this.lights.render(this.renderer);

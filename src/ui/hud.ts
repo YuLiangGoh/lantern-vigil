@@ -6,7 +6,7 @@ import { MASTERIES, TOWER_IDS } from '../data/towers.ts';
 import type { EnemyId, MasteryId, PowerId, TowerId } from '../data/types.ts';
 import type { Listener, Night } from '../game/night.ts';
 import type { Store } from '../game/save.ts';
-import type { Portraits } from '../render/portraits.ts';
+import type { PicKey, Portraits } from '../render/portraits.ts';
 import { AIMS, type Command, type Ev, type Tower } from '../sim/types.ts';
 import { css, flag, h, kick, put, say } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
@@ -724,6 +724,16 @@ export class Hud implements Listener {
     if (this.shouts.length > 3) this.shouts.shift();
   }
 
+  /** A painted band slides in with a face on it: a hero's big moment, or, from the other side, a boss. */
+  private cut(pic: PicKey, mark: string, big: string, small: string, cls: string): void {
+    for (const old of this.root.querySelectorAll('.cutin')) old.remove();
+    const el = h('div', { class: `cutin ${cls}`, 'aria-hidden': 'true' }, h('div', { class: 'band' }, h('i', { class: 'rays' }), h('i', { class: 'mk' }, mark)), this.host.pics.el(pic, 'who'), h('div', { class: 'txt' }, h('span', null, small), h('b', { class: big.length > 13 ? 'long' : '' }, big)));
+    el.addEventListener('animationend', (e) => {
+      if (e.target === el) el.remove();
+    });
+    this.root.append(el);
+  }
+
   private toast(k: EnemyId): void {
     const d = ENEMIES[k];
     const el = h('button', { class: 'toast frame-paper', type: 'button', on: { click: () => {
@@ -752,7 +762,7 @@ export class Hud implements Listener {
         }
         if (ENEMIES[k].boss && this.bossId !== e.id && !this.n.sim.enemy(e.id!)?.made) {
           this.bossId = e.id!;
-          this.call2('凶', tx(ENEMIES[k].name), tx(ENEMIES[k].desc), true);
+          this.cut(`foe:${k}`, '凶', tx(ENEMIES[k].name), tx(ENEMIES[k].traits[0]!), 'foe');
         }
         break;
       }
@@ -771,7 +781,11 @@ export class Hud implements Listener {
       case 'sun': this.call2('日', tr('Cockcrow!', '鸡鸣！'), tr('The sun burns whatever is still on the road.', '阳光会烧掉路上剩下的一切。')); break;
       case 'herolv': if (this.heroPic) kick(this.heroPic, 'lvup'); break;
       case 'heroback': case 'manback': break;
-      case 'cast': if (e.k?.endsWith('!')) this.quipT = Math.min(this.quipT, 4); break;
+      case 'cast': if (e.k?.endsWith('!') && s.hero) {
+        const k = s.hero.hero, d = HEROES[k];
+        this.cut(`bust:${k}`, ULT_MARKS[k], tx(d.ult.name), tx(d.name), `h-${k}`);
+        this.quipT = Math.min(this.quipT, 4);
+      } break;
       case 'power': kick(this.root, 'cast'); break;
       case 'end': break;
       default:

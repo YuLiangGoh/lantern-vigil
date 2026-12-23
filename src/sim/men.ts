@@ -471,7 +471,7 @@ export const castUlt = (S: Sim, x: number, y: number): boolean => {
       for (const m of S.fighters()) {
         if (m.st === 'down') m.backT = 0;
         else m.hp = m.max;
-        S.emit({ e: 'heal', id: m.id, x: m.x, y: m.y });
+        S.emit({ e: 'heal', id: m.id, k: 'feast', x: m.x, y: m.y });
       }
       break;
     case 'fong':

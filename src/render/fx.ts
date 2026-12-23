@@ -4,20 +4,23 @@ import { G } from './globals.ts';
 
 /** Pictures in the particle sheet. */
 export const F = {
-  glow: 0, spark: 1, smoke: 2, ring: 3, star: 4, paper: 5, flame: 6, coin: 7, petal: 8, flake: 9, shard: 10, ash: 11, swirl: 12, drop: 13, moon: 14, leaf: 15, feather: 16, plus: 17, slash: 18, burst: 19,
+  glow: 0, spark: 1, smoke: 2, ring: 3, star: 4, paper: 5, flame: 6, coin: 7, petal: 8, flake: 9, shard: 10, ash: 11, swirl: 12, drop: 13, moon: 14, leaf: 15, feather: 16, plus: 17, slash: 18, burst: 19, bowl: 20, moonface: 21, ray: 22, cloud: 23,
 } as const;
-const GLYPHS = '爆破封定斩震收灭亮连雷福吉闪冻逃开挡回饿散红金满龙火剑吼日年';
+const GLYPHS = '爆破封定斩震收灭亮连雷福吉闪冻逃开挡回饿散红金满龙火剑吼日年饭月鬼门万';
 /** Sheet cell of a brush character. */
 export const glyph = (c: string): number => 24 + Math.max(0, GLYPHS.indexOf(c));
 
+/** Pictures per row, and the size each one is drawn for. */
 const N = 8, CELL = 128;
 
-const drawSheet = (): HTMLCanvasElement => {
+/** All pictures on one canvas. With `k` 2 every one gets twice the pixels. */
+const drawSheet = (k: number): HTMLCanvasElement => {
   const c = document.createElement('canvas');
-  c.width = c.height = N * CELL;
+  c.width = c.height = N * CELL * k;
   const g = c.getContext('2d')!;
   const cell = (i: number, f: () => void): void => {
     g.save();
+    g.scale(k, k);
     g.translate((i % N) * CELL + CELL / 2, Math.floor(i / N) * CELL + CELL / 2);
     g.beginPath();
     g.rect(-CELL / 2, -CELL / 2, CELL, CELL);
@@ -62,7 +65,7 @@ const drawSheet = (): HTMLCanvasElement => {
     }
     g.closePath();
     g.shadowColor = '#fff';
-    g.shadowBlur = 10;
+    g.shadowBlur = 10 * k;
     g.fill();
   });
   cell(F.paper, () => {
@@ -86,7 +89,7 @@ const drawSheet = (): HTMLCanvasElement => {
     q.addColorStop(0.55, 'rgba(255,200,150,.9)');
     q.addColorStop(1, 'rgba(255,120,70,.1)');
     g.fillStyle = q;
-    g.filter = 'blur(3px)';
+    g.filter = `blur(${3 * k}px)`;
     g.fill();
   });
   cell(F.coin, () => {
@@ -202,7 +205,7 @@ const drawSheet = (): HTMLCanvasElement => {
     g.quadraticCurveTo(0, -46, 58, -20);
     g.quadraticCurveTo(4, -22, -58, 26);
     g.shadowColor = '#fff';
-    g.shadowBlur = 8;
+    g.shadowBlur = 8 * k;
     g.fill();
   });
   cell(F.burst, () => {
@@ -218,6 +221,97 @@ const drawSheet = (): HTMLCanvasElement => {
     q.addColorStop(1, 'rgba(255,120,50,.85)');
     g.fillStyle = q;
     g.fill();
+  });
+  // A bowl of rice with chopsticks.
+  cell(F.bowl, () => {
+    g.lineCap = 'round';
+    g.lineWidth = 6;
+    g.strokeStyle = '#9a5a22';
+    for (const q of [0, 13]) {
+      g.beginPath();
+      g.moveTo(4 + q, -16);
+      g.lineTo(36 + q, -56 + q * 0.5);
+      g.stroke();
+    }
+    g.fillStyle = '#fffdf4';
+    g.beginPath();
+    g.ellipse(-2, -8, 38, 27, 0, Math.PI, 0);
+    g.fill();
+    g.fillStyle = '#e9dcc4';
+    for (const [x, y] of [[-20, -18], [-4, -26], [10, -16], [20, -12], [-10, -12]] as const) g.fillRect(x, y, 7, 3);
+    g.fillStyle = '#d5342a';
+    g.beginPath();
+    g.moveTo(-47, -8);
+    g.quadraticCurveTo(-43, 42, -17, 46);
+    g.lineTo(17, 46);
+    g.quadraticCurveTo(43, 42, 47, -8);
+    g.closePath();
+    g.fill();
+    g.fillStyle = '#ffcb52';
+    g.fillRect(-49, -12, 98, 9);
+    g.beginPath();
+    g.arc(0, 19, 11, 0, 7);
+    g.fill();
+    g.fillStyle = '#a4211d';
+    g.fillRect(-17, 44, 34, 8);
+  });
+  // The full moon, with the rabbit at its mortar.
+  cell(F.moonface, () => {
+    const q = g.createRadialGradient(-10, -12, 6, 0, 0, 58);
+    q.addColorStop(0, '#ffffff');
+    q.addColorStop(0.7, '#f4f3ea');
+    q.addColorStop(1, '#ccd6ee');
+    g.fillStyle = q;
+    g.beginPath();
+    g.arc(0, 0, 57, 0, 7);
+    g.fill();
+    g.fillStyle = 'rgba(120,140,190,.2)';
+    for (const [x, y, r] of [[-30, -24, 13], [26, -34, 9], [36, 14, 11], [-38, 16, 8], [-8, 44, 7], [6, -44, 6]] as const) {
+      g.beginPath();
+      g.arc(x, y, r, 0, 7);
+      g.fill();
+    }
+    g.fillStyle = 'rgba(94,114,168,.62)';
+    const blob = (x: number, y: number, a: number, b: number, t = 0): void => {
+      g.beginPath();
+      g.ellipse(x, y, a, b, t, 0, 7);
+      g.fill();
+    };
+    blob(-10, 16, 13, 16, 0.2);
+    blob(-2, -5, 9.5, 8.5);
+    blob(-8, -22, 3.6, 12, -0.22);
+    blob(1, -23, 3.6, 12, 0.16);
+    blob(-22, 26, 4.5, 4.5);
+    blob(6, 9, 9, 3.4, 0.35);
+    g.fillRect(15, -8, 4.5, 30);
+    g.beginPath();
+    g.moveTo(5, 20);
+    g.lineTo(30, 20);
+    g.lineTo(26, 38);
+    g.lineTo(9, 38);
+    g.closePath();
+    g.fill();
+  });
+  // A long soft streak of light, thin at both ends.
+  cell(F.ray, () => {
+    g.scale(0.2, 1);
+    soft(0, 0, 60, 0.9, 0.55);
+  });
+  // An auspicious cloud, the curly kind.
+  cell(F.cloud, () => {
+    for (const [x, y, r] of [[-26, 8, 20], [0, -8, 25], [26, 8, 20], [0, 14, 18]] as const) {
+      g.beginPath();
+      g.arc(x, y, r, 0, 7);
+      g.fill();
+    }
+    g.globalCompositeOperation = 'destination-out';
+    g.lineWidth = 4;
+    g.lineCap = 'round';
+    for (const [x, y, r, a] of [[-26, 8, 11, 0.4], [0, -8, 14, 2.4], [26, 8, 11, 4.2]] as const) {
+      g.beginPath();
+      g.arc(x, y, r, a, a + 4.6);
+      g.stroke();
+    }
   });
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -299,6 +393,8 @@ export interface Puff {
   long?: number;
   /** Seconds before it shows. */
   wait?: number;
+  /** Reaches its final size in this share of its life instead of growing all the time. */
+  pop?: number;
   /** Fades in over this share of its life. */
   fade?: number;
   /** Bounces off the ground at this height. */
@@ -316,11 +412,13 @@ export class Fx {
   private n = 0;
   readonly batch: Batch;
   private sheet: CanvasTexture;
+  private fine: number;
   /** Fewer on weak devices. */
   amount = 1;
 
-  constructor() {
-    this.sheet = new CanvasTexture(drawSheet());
+  constructor(fine = 1) {
+    this.fine = fine;
+    this.sheet = new CanvasTexture(drawSheet(fine));
     this.sheet.colorSpace = SRGBColorSpace;
     this.sheet.minFilter = LinearMipmapLinearFilter;
     this.sheet.magFilter = LinearFilter;
@@ -364,7 +462,7 @@ export class Fx {
 
   /** Draw the sheet again once the brush font has arrived. */
   redraw(): void {
-    this.sheet.image = drawSheet();
+    this.sheet.image = drawSheet(this.fine);
     this.sheet.needsUpdate = true;
   }
 
@@ -373,7 +471,7 @@ export class Fx {
     const i = this.n++;
     this.p[i] = {
       x: o.x, y: o.y, z: o.z, vx: o.vx ?? 0, vy: o.vy ?? 0, vz: o.vz ?? 0, s: o.s, s1: o.s1 ?? o.s, life: o.life, r: o.r ?? 1, g: o.g ?? 1, b: o.b ?? 1, a: o.a ?? 1, add: o.add ?? 0, f: o.f,
-      rot: o.rot ?? 0, spin: o.spin ?? 0, grav: o.grav ?? 0, drag: o.drag ?? 0, long: o.long ?? 0, wait: o.wait ?? 0, fade: o.fade ?? 0,
+      rot: o.rot ?? 0, spin: o.spin ?? 0, grav: o.grav ?? 0, drag: o.drag ?? 0, long: o.long ?? 0, wait: o.wait ?? 0, fade: o.fade ?? 0, pop: o.pop ?? 0,
     };
     this.extra[i] = { t: 0, to: o.to, floor: o.floor };
   }
@@ -382,6 +480,16 @@ export class Fx {
   many(n: number, f: (r: () => number, i: number) => Puff): void {
     const c = Math.max(1, Math.round(n * this.amount));
     for (let i = 0; i < c; i++) this.add(f(Math.random, i));
+  }
+
+  /** For this frame only, so it also holds still while the battle is paused. Call before `update`. */
+  now(o: Pick<Puff, 'x' | 'y' | 'z' | 's' | 'r' | 'g' | 'b' | 'a' | 'add' | 'f' | 'rot'>): void {
+    if (this.batchN >= MAXP) return;
+    const j = this.batchN++, [P, C, V, M] = this.batch.attrs as [InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute];
+    P.setXYZW(j, o.x, o.y, o.z, o.s);
+    C.setXYZW(j, o.r ?? 1, o.g ?? 1, o.b ?? 1, o.a ?? 1);
+    V.setXYZW(j, 0, 0, 0, 0);
+    M.setXYZW(j, o.f, o.rot ?? 0, o.add ?? 0, 0);
   }
 
   update(dt: number): void {
@@ -421,8 +529,12 @@ export class Fx {
         p.y = lerp(p.y, e.to[1], q);
         p.z = lerp(p.z, e.to[2], q);
       }
+      if (this.batchN >= MAXP) {
+        this.keep(i, w++);
+        continue;
+      }
       const j = this.batchN++;
-      P.setXYZW(j, p.x, p.y, p.z, lerp(p.s, p.s1, k));
+      P.setXYZW(j, p.x, p.y, p.z, lerp(p.s, p.s1, p.pop > 0 ? 1 - (1 - Math.min(1, k / p.pop)) ** 3 : k));
       const inn = p.fade > 0 ? Math.min(1, k / p.fade) : 1, out = e.to ? 1 : Math.min(1, (1 - k) / 0.45);
       C.setXYZW(j, p.r, p.g, p.b, p.a * inn * out);
       V.setXYZW(j, p.vx, p.vy, p.vz, p.long);
@@ -591,7 +703,7 @@ export class Beams {
             float n = texture2D(uNoise, vec2(vQ.x * vL * .22 - uTime * 1.4, vQ.y * .16)).r;
             a = core * .9 + glow * (.35 + .8 * n);
           }
-          if (vK > 1.5) a *= pow(vQ.x, 1.4);
+          if (vK > 1.5) a *= pow(max(vQ.x, 0.), 1.4);
           a *= vC.a;
           gl_FragColor = vec4(mix(vC.rgb, vec3(max(vC.r, max(vC.g, vC.b))), core * .75) * a, 0.);
         }`,

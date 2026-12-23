@@ -270,6 +270,39 @@ kbd { position: absolute; font: .82em/1.35 var(--fd); min-width: 1.35em; text-al
 .shout.go { animation: shout 2.5s both; }
 @keyframes shout { 0% { opacity: 0; scale: 1.35; } 9% { opacity: 1; scale: 1; } 82% { opacity: 1; translate: -50% 0; } 100% { opacity: 0; translate: -50% -.8em; } }
 
+/* A painted band with a face: a hero's big skill from the left, a boss from the right */
+.cutin { --a: #a8321c; --b: #ff9a4a; left: 0; bottom: 12.5em; width: 30em; height: 8.6em; z-index: 3; animation: cutin 1.75s both; }
+.cutin .band { position: absolute; inset: .9em 0 0; overflow: hidden; clip-path: polygon(0 16%, 100% 0, 91% 84%, 0 100%); background: linear-gradient(100deg, var(--a) 20%, var(--b) 78%, #fff3cf); }
+.cutin .band::before, .cutin .band::after { content: ''; position: absolute; left: 0; right: 0; height: .32em; background: linear-gradient(90deg, #ffe7a8, #f2c25c); }
+.cutin .band::before { top: 0; transform: skewY(-2.6deg); transform-origin: 100% 0; }
+.cutin .band::after { bottom: 0; transform: skewY(-2.6deg); transform-origin: 0 100%; }
+.cutin .rays { position: absolute; left: 5.6em; top: 58%; width: 60em; height: 60em; margin: -30em; background: repeating-conic-gradient(rgba(255, 248, 214, .3) 0 4deg, transparent 4deg 11deg); animation: spin 14s linear infinite; }
+.cutin .mk { position: absolute; right: 3.2em; top: 50%; translate: 0 -54%; font: 9.5em/1 var(--fb); font-style: normal; font-size: 8.6em; color: rgba(255, 250, 230, .32); right: .55em; }
+.cutin .who { position: absolute; left: .4em; bottom: 0; width: 10.6em; height: 10.6em; background-position: 50% 100%; filter: drop-shadow(.25em .1em 0 rgba(20, 10, 30, .55)); animation: cutwho 1.75s both; -webkit-mask: linear-gradient(#000 86%, transparent); mask: linear-gradient(#000 86%, transparent); }
+.cutin .txt { position: absolute; left: 11.2em; right: 2.6em; top: 54%; translate: 0 -50%; rotate: -1.6deg; animation: cuttxt 1.75s both; }
+.cutin .txt b { display: block; font: 2.35em/1 var(--fd); color: #fffaf0; text-shadow: 0 .06em 0 rgba(60, 10, 10, .75), 0 0 .5em rgba(60, 10, 10, .7); text-wrap: balance; }
+.cutin .txt b.long { font-size: 1.95em; line-height: .98; }
+.cutin .txt span { display: block; margin-bottom: .1em; font-size: 1.15em; line-height: 1.15; color: #ffeec0; text-shadow: 0 .08em .15em rgba(40, 6, 6, .9), 0 0 .4em rgba(40, 6, 6, .8); }
+.cutin.h-fong { --a: #a3201c; --b: #f5b13a; }
+.cutin.h-rabbit { --a: #2a3c8c; --b: #8fb2ff; }
+.cutin.h-bai { --a: #205f7f; --b: #9fdcf5; }
+.cutin.h-zhong { --a: #0f4537; --b: #4fc39a; }
+.cutin.foe { --a: #2a0b18; --b: #b3262a; left: auto; right: 0; bottom: auto; top: 24%; animation-name: cutfoe; animation-duration: 2.7s; }
+.cutin.foe .band { clip-path: polygon(0 0, 100% 16%, 100% 100%, 9% 84%); background: linear-gradient(260deg, var(--a) 20%, var(--b) 84%, #ff8a5a); }
+.cutin.foe .band::before, .cutin.foe .band::after { transform: skewY(2.6deg); transform-origin: 0 0; }
+.cutin.foe .band::after { transform-origin: 100% 100%; }
+.cutin.foe .rays { left: auto; right: 5.6em; background: repeating-conic-gradient(rgba(255, 120, 80, .2) 0 4deg, transparent 4deg 11deg); }
+.cutin.foe .mk { right: auto; left: .55em; color: rgba(255, 190, 150, .26); }
+.cutin.foe .who { left: auto; right: .4em; animation: cutwhofoe 2.7s both; }
+.cutin.foe .txt { left: 3em; right: 11em; text-align: right; rotate: 1.6deg; animation: cuttxtfoe 2.7s both; }
+@keyframes cutin { 0% { transform: translateX(-104%); } 11% { transform: none; } 80% { transform: none; opacity: 1; } 100% { transform: translateX(-60%); opacity: 0; } }
+@keyframes cutwho { 0% { transform: translateX(-7em) scale(1.12); } 16% { transform: none; } 80% { transform: translateX(.7em); } }
+@keyframes cuttxt { 0%, 9% { opacity: 0; transform: translateX(5em); } 19% { opacity: 1; transform: none; } 80% { transform: translateX(-.4em); } }
+@keyframes cutfoe { 0% { transform: translateX(104%); } 9% { transform: none; } 86% { transform: none; opacity: 1; } 100% { transform: translateX(60%); opacity: 0; } }
+@keyframes cutwhofoe { 0% { transform: translateX(7em) scale(1.12); } 13% { transform: none; } 86% { transform: translateX(-.9em); } }
+@keyframes cuttxtfoe { 0%, 7% { opacity: 0; transform: translateX(-5em); } 15% { opacity: 1; transform: none; } 86% { transform: translateX(.5em); } }
+@keyframes spin { to { rotate: 1turn; } }
+
 .bubble { left: 0; top: 0; max-width: 15em; padding: .45em .8em; border-radius: 1em; background: var(--paper); color: var(--brown); font-size: 1.05em; box-shadow: 0 .2em .6em rgba(0, 0, 0, .4); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
 .bubble::after { content: ''; position: absolute; left: 50%; bottom: -.42em; width: .9em; height: .9em; margin-left: -.45em; background: inherit; rotate: 45deg; border-radius: .15em; }
 .bubble.on { opacity: 1; visibility: visible; }
@@ -332,10 +365,11 @@ kbd { position: absolute; font: .82em/1.35 var(--fd); min-width: 1.35em; text-al
   .shout { white-space: normal; width: max-content; max-width: 94vw; }
   .rewind { top: calc(8em + var(--st)); }
   .card { width: 21em; max-width: 94vw; }
+  .cutin { bottom: 17em; width: 26em; max-width: 96vw; }
 }
 /* A phone on its side: the powers take up the left, so the middle is further right. */
 @media (max-height: 520px) and (min-aspect-ratio: 92/100) { .look, .hint, .aimtip { left: 58.8%; } .look { max-width: 25em; } }
-@media (prefers-reduced-motion: reduce) { .ult.ready, .gong.first .disc, .gong.soon .disc, .next .call.first { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ult.ready, .gong.first .disc, .gong.soon .disc, .next .call.first, .cutin .rays, .cutin .who, .cutin .txt { animation: none !important; } }
 
 /* The two red doors between one place and the next */
 .doors { position: absolute; inset: 0; z-index: 90; overflow: hidden; pointer-events: auto; }

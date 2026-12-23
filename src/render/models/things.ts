@@ -118,11 +118,15 @@ export const banner = (k: Kit): void => {
 
 /** Dancing lion: the head runs in front, body pieces follow. Bigger than life. */
 export const danceHead = (k: Kit): void => {
+  lionHead(k);
   for (const q of SIDES) k.part(q > 0 ? 2 : 3, -1, [q * 0.16, 0.36, 0], () => {
     k.limb([0, 0, 0], [0, -0.26, 0], 0.09, '#f2b233', { r2: 0.085, seg: 8 });
     for (const y of [-0.12, -0.22, -0.3]) k.ring(0.085, 0.036, y === -0.22 ? '#e0412f' : '#fff4e0', { at: [0, y, 0], seg: 10 });
     k.box(0.16, 0.09, 0.27, '#d8402c', { at: [0, -0.32, 0.06], b: 0.035 });
   });
+};
+/** The head alone: part 0 is the mask, part 1 the jaw. */
+export const lionHead = (k: Kit): void => {
   k.part(0, -1, [0, 0.72, 0], () => {
     k.ball(0.5, '#e8432f', { at: [0, 0.16, 0], s: [1.12, 0.9, 1], seg: 18, grad: [0.85, 1.12], emit: 0.12 });
     k.ball(0.29, '#ffc53a', { at: [0, 0.34, 0.27], s: [1.25, 0.75, 0.9], seg: 13, emit: 0.15 });

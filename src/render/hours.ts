@@ -80,3 +80,11 @@ export const lookAt = (hour: number, biome: Biome, out: Look): Look => {
   out.power *= TINT[biome].power;
   return out;
 };
+
+/** The rabbit's full moon: at any hour, the world turns to silver. */
+const MOON: Omit<Key, 'at' | 'az' | 'el'> = { sun: '#c6d8ff', power: 2.3, sky: '#6f90ee', ground: '#3f4b7c', fill: 1.42, mist: '#7089cc', top: '#16245c', horizon: '#86a4e4', ridge: '#42589c', rim: '#86a6f4', emit: 1.15, lamp: 1.0, expo: 1.16, sat: 0.94, stars: 1 };
+const moon = Object.fromEntries(COLORS.map((c) => [c, new Color(MOON[c])])) as Record<(typeof COLORS)[number], Color>;
+export const moonlit = (l: Look, k: number): void => {
+  for (const c of COLORS) l[c].lerp(moon[c], k);
+  for (const n of NUMBERS) if (n !== 'az' && n !== 'el') l[n] = lerp(l[n], MOON[n], k);
+};
