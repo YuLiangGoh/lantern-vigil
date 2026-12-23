@@ -98,7 +98,7 @@ export const BRANCHES: readonly Branch[] = [
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export const DIFFICULTY: Record<Difficulty, { name: Text; desc: Text; apply: (m: Mods) => void }> = {
-  easy: { name: ['Quiet Night', '平安夜'], desc: ['For the story and the view.', '看看故事，看看风景。'], apply: (m) => { m.enemyHp *= 0.74; m.enemyDmg *= 0.8; } },
+  easy: { name: ['Quiet Night', '平安夜'], desc: ['For the story and the view.', '看看故事，看看风景。'], apply: (m) => { m.enemyHp *= 0.68; m.enemyDmg *= 0.8; m.startGold += 80; m.bounty *= 1.1; } },
   normal: { name: ['Long Night', '长夜'], desc: ['As intended.', '标准难度。'], apply: () => undefined },
-  hard: { name: ['Bitter Night', '寒夜'], desc: ['More health, faster feet. For people who read tooltips.', '敌人更硬更快，适合会看说明的人。'], apply: (m) => { m.enemyHp *= 1.24; m.enemySpeed *= 1.05; m.enemyDmg *= 1.15; } },
+  hard: { name: ['Bitter Night', '寒夜'], desc: ['More health, faster feet. For people who read tooltips.', '敌人更硬更快，适合会看说明的人。'], apply: (m) => { m.enemyHp *= 1.2; m.enemySpeed *= 1.05; m.enemyDmg *= 1.15; } },
 };

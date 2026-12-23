@@ -463,7 +463,7 @@ export const castUlt = (S: Sim, x: number, y: number): boolean => {
   switch (h.hero) {
     case 'mei': {
       const p = S.nearest(h.x, h.y);
-      s.lions.push({ id: S.newId(), road: p.road, d: Math.min(S.paths[p.road]!.len, p.d + 1.5), left: 17, x: h.x, y: h.y, px: h.x, py: h.y, face: 0, hit: [], k: 'dragon', dmg: (90 + 40 * lv) * k });
+      s.lions.push({ id: S.newId(), road: p.road, d: Math.min(S.paths[p.road]!.len, p.d + 1.5), left: 17, x: h.x, y: h.y, px: h.x, py: h.y, face: 0, hit: [], k: 'dragon', dmg: (60 + 27 * lv) * k });
       break;
     }
     case 'wok':

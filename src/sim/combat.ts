@@ -70,7 +70,8 @@ export const kill = (S: Sim, e: Enemy, by: number, how: string): void => {
 export const giveXp = (S: Sim, n: number): void => {
   const h = S.s.hero;
   if (!h || h.lv >= HERO_MAX) return;
-  h.xp += n;
+  // Later nights have more to kill, so each one teaches a little less.
+  h.xp += n / (1.5 + 0.33 * (S.level.num - 1));
   while (h.lv < HERO_MAX && h.xp >= HERO_XP[h.lv - 1]!) {
     h.lv++;
     const d = HEROES[h.hero], old = h.max;
