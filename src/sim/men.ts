@@ -264,7 +264,7 @@ const heroSkills = (S: Sim, h: Hero, dt: number): void => {
           h.s1 = d.skills[0].cd;
           say(S, h, 1);
           list.sort((a, b) => b.hp - a.hp);
-          for (let i = 0; i < 5; i++) shoot(S, 'sword', h.x, h.y, list[i % list.length]!, { dmg: (22 + 11 * lv) * k, type: 'true', by: BY.hero, h: 1.8, wait: i * 0.07 });
+          for (let i = 0; i < 5; i++) shoot(S, 'sword', h.x, h.y, list[i % list.length]!, { dmg: (19 + 9 * lv) * k, type: 'true', by: BY.hero, h: 1.8, wait: i * 0.07 });
         }
       }
       break;

@@ -93,7 +93,7 @@ export const HEROES: Record<HeroId, HeroDef> = {
     bio: ['Rides her sword to buy breakfast. Has never once explained where the other nine hundred swords come from.', '踩着剑去买早饭。另外九百把剑从哪来的，她从来没解释过。'],
     hp: [280, 34], dmg: [20, 30, 4.4, 6.4], rate: 0.85, armor: 0.1, dodge: 0.2, speed: 4.4, reach: 2.4, type: 'phys', back: 18,
     skills: [
-      { name: ['Sword Fan', '剑扇'], desc: ['Five swords, five enemies.', '五把剑，五个敌人。'], cd: 7 },
+      { name: ['Sword Fan', '剑扇'], desc: ['Five swords, five enemies.', '五把剑，五个敌人。'], cd: 8 },
       { name: ['Wind Step', '踏风'], desc: ['Flies where you send her and cuts whatever is on the way.', '一声令下御剑飞去，划过沿途的敌人。'], cd: 6 },
     ],
     ult: { name: ['Ten Thousand Swords', '万剑归宗'], desc: ['Choose a spot. It rains swords.', '选一个地方，那里会下剑雨。'], cd: 60, aim: 3 },
