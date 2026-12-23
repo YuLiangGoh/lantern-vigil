@@ -372,7 +372,7 @@ kbd { position: absolute; font: .82em/1.35 var(--fd); min-width: 1.35em; text-al
 @media (prefers-reduced-motion: reduce) { .ult.ready, .gong.first .disc, .gong.soon .disc, .next .call.first, .cutin .rays, .cutin .who, .cutin .txt { animation: none !important; } }
 
 /* The two red doors between one place and the next */
-.nightcard { position: absolute; left: 0; right: 0; top: 15%; z-index: 5; pointer-events: none; display: grid; justify-items: center; gap: .15em; text-align: center; animation: cardin 1.1s .75s both; transition: opacity .7s; }
+.nightcard { position: absolute; left: 0; right: 0; top: 15%; z-index: 5; pointer-events: none; display: grid; justify-items: center; gap: .15em; text-align: center; animation: cardin .8s .2s both; transition: opacity .7s; }
 .nightcard.off { opacity: 0; }
 .nightcard span { font: 1.7em/1.2 var(--fd); color: #ffd98c; text-shadow: 0 .06em .5em #0a0e28, 0 0 .2em #0a0e28; letter-spacing: .06em; }
 .nightcard b { font: 400 5.2em/1.05 var(--fd); color: #fff0cc; text-shadow: 0 .04em 0 #7a3018, 0 .06em .4em #0a0e28; }

@@ -1,6 +1,8 @@
 import type { Text } from '../core/i18n.ts';
 import { rand, seedFrom } from '../core/rng.ts';
-import type { Mods } from './perks.ts';
+import { HERO_IDS } from './heroes.ts';
+import { BRANCHES, type Mods } from './perks.ts';
+import type { HeroId } from './types.ts';
 
 export interface Twist {
   id: string;
@@ -24,9 +26,24 @@ export const TWISTS: readonly Twist[] = [
 /** The day as people here see it, not in UTC. */
 export const today = (d = new Date()): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-/** The same night for everyone on the same date: which level, which seed and two twists. */
-export const dailyOf = (day: string, levels: number): { level: number; seed: number; twists: [Twist, Twist] } => {
+export interface Daily {
+  level: number;
+  seed: number;
+  hero: HeroId;
+  twists: [Twist, Twist];
+  /** Today's rules, and the first three skills of every branch, whatever the player has learned. */
+  mods: (m: Mods) => void;
+}
+/** The same night for everyone on the same date: the map, the enemies, the hero, the skills and two rules. */
+export const dailyOf = (day: string, levels: number): Daily => {
   const g = { rng: seedFrom(`daily:${day}`) }, level = Math.floor(rand(g) * levels), a = Math.floor(rand(g) * TWISTS.length);
   const b = (a + 1 + Math.floor(rand(g) * (TWISTS.length - 1))) % TWISTS.length;
-  return { level, seed: seedFrom(`night:${day}`), twists: [TWISTS[a]!, TWISTS[b]!] };
+  const twists: [Twist, Twist] = [TWISTS[a]!, TWISTS[b]!], hero = HERO_IDS[Math.floor(rand(g) * HERO_IDS.length)]!;
+  return {
+    level, seed: seedFrom(`night:${day}`), hero, twists,
+    mods: (m) => {
+      for (const b2 of BRANCHES) for (const p of b2.perks.slice(0, 3)) p.apply(m);
+      for (const t of twists) t.apply(m);
+    },
+  };
 };

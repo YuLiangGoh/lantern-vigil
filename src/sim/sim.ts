@@ -11,7 +11,7 @@ import { castUlt, makeHero, muster, orderHero, setRally, stepMen } from './men.t
 import { buildPath, nearestOn, type Path, type Spot, spotAt } from './path.ts';
 import { castPower, stepPowers } from './powers.ts';
 import type { Command, Enemy, Ev, Man, Mode, State, Tower, Zone } from './types.ts';
-import { madeWaves, makeWave, waveSpan } from './waves.ts';
+import { madeWaves, makeWave, TOUGH, waveSpan } from './waves.ts';
 import { statsOf, stepWorks } from './works.ts';
 
 export const DT = 1 / 30;
@@ -367,10 +367,13 @@ export class Sim {
 
   // The night ---------------------------------------------------------------
 
-  /** Enemies grow in the endless night. */
+  /** How much more health enemies have in the made-up nights. They keep growing in the endless one. */
   get hpScale(): number {
     const s = this.s;
-    return s.mode === 'endless' ? 1.03 ** Math.max(0, s.wave - 6) : 1;
+    if (s.mode === 'vigil') return 1;
+    // The first waves are gentle, except in the trial.
+    const k = TOUGH[s.mode][this.level.num - 1]!, in6 = s.mode === 'trial' ? 1 : Math.min(1, (s.wave - 1) / 5);
+    return lerp(1, k, Math.max(0, in6)) * (s.mode === 'endless' ? 1.045 ** Math.max(0, s.wave - 6) : 1);
   }
 
   private startWave(): void {

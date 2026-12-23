@@ -474,7 +474,7 @@ export class Menus {
   // Today -------------------------------------------------------------------
 
   daily(): void {
-    const { host } = this, day = today(), q = dailyOf(day, Math.max(1, Math.min(LEVELS.length, host.reached + 1))), l = LEVELS[q.level]!, d = host.store.d, best = d.daily[day] ?? 0;
+    const { host } = this, day = today(), q = dailyOf(day, LEVELS.length), l = LEVELS[q.level]!, who = HEROES[q.hero], d = host.store.d, best = d.daily[day] ?? 0;
     let run = 0;
     for (let i = 0; i < 400; i++) {
       const t = new Date();
@@ -482,21 +482,36 @@ export class Menus {
       if ((d.daily[today(t)] ?? 0) > 0) run++;
       else if (i > 0) break;
     }
+    // The browser writes the date itself, so the font script finds its characters here: 年月日 星期一二三四五六日 上午下午
     this.sheet(tr('Daily Vigil', '每日守夜'), 'narrow daily', (b, close) => put(b,
       h('p', { class: 'gold' }, new Date().toLocaleDateString(d.settings.lang === 'zh' ? 'zh-CN' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })),
-      h('h3', null, tx(l.name)), h('p', null, tr('Twelve waves nobody has seen before, and two rules that hold only today.', '十二波全新的敌人，外加两条只在今天有效的规矩。')),
+      h('h3', null, tx(l.name)), h('p', null, tr('Twelve waves nobody has seen before and two rules that hold only today. Everyone gets the same hero, powers and skills.', '十二波全新的敌人，外加两条只在今天有效的规矩。所有人的英雄、技能和手艺都一样。')),
       h('div', { class: 'twists' }, q.twists.map((t) => h('div', { class: 'frame-wood' }, h('b', null, tx(t.name)), h('p', null, tx(t.desc))))),
       h('div', { class: 'today' }, h('span', null, tr('Today', '今天')), lamps(best), run > 0 ? h('span', null, tr(`${run} in a row`, `连续 ${run} 天`)) : null),
-      this.heroRow((k) => {
-        d.hero = k;
-        host.store.save();
-        close();
-        this.daily();
-      }),
+      h('div', { class: 'guest frame-wood' }, host.pics.el(`bust:${q.hero}`), h('div', null, h('small', null, tr('Hero of the day', '今日英雄')), h('b', null, tx(who.name)), h('span', null, `${tx(who.title)} · ${tx(who.ult.name)}`))),
       h('footer', null, btn(tr('Begin', '开始'), () => {
         close();
         host.go(l, 'daily');
       }, 'big'))));
+  }
+  /** How today went, in a few lines to send to friends. */
+  private boast(n: Night, o: Outcome): string {
+    const s = n.s, zh = this.host.store.d.settings.lang === 'zh', day = new Date().toLocaleDateString(zh ? 'zh-CN' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const link = location.protocol === 'https:' && window.top === window ? `\n${location.origin}${location.pathname}` : '';
+    return `${tr('Lantern Vigil, Daily Vigil', '守岁 · 每日守夜')} · ${day}\n${'🏮'.repeat(o.stars)}${'▪️'.repeat(3 - o.stars)} ${tx(n.level.name)} · ${o.won ? tr(`${s.lives} of ${s.maxLives} lanterns left`, `剩 ${s.lives}/${s.maxLives} 盏灯`) : tr(`held until wave ${s.wave} of ${s.waves.length}`, `撑到第 ${s.wave}/${s.waves.length} 波`)} · ${clockText(s.t)}${link}`;
+  }
+  private share(n: Night, o: Outcome): HTMLElement {
+    const text = this.boast(n, o), b = btn(tr('Share', '分享'), () => {
+      const told = (): void => say(b.lastElementChild!, tr('Copied', '已复制')), copy = (): void => {
+        if (navigator.clipboard) void navigator.clipboard.writeText(text).then(told, () => this.showCode(text, tr('Share', '分享')));
+        else this.showCode(text, tr('Share', '分享'));
+      };
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) void navigator.share({ text }).catch((e: Error) => {
+        if (e.name !== 'AbortError') copy();
+      });
+      else copy();
+    }, 'plain', 'share');
+    return b;
   }
 
   // Settings ----------------------------------------------------------------
@@ -557,8 +572,9 @@ export class Menus {
           }), 'plain small', 'trash')), note);
     });
   }
-  private showCode(text: string): void {
-    this.sheet(tr('Your save', '你的存档'), 'narrow', (b) => put(b, h('p', null, tr('Copy this text and keep it.', '复制并保存这段文字。')), h('textarea', { 'aria-label': tr('Save', '存档') }, text)));
+  /** The browser won't copy by itself, so show the text. */
+  private showCode(text: string, title = tr('Your save', '你的存档')): void {
+    this.sheet(title, 'narrow', (b) => put(b, h('p', null, tr('Copy this text.', '复制这段文字。')), h('textarea', { 'aria-label': title }, text)));
   }
   private loadCode(): void {
     this.sheet(tr('Load save', '载入存档'), 'narrow', (b, close) => {
@@ -659,7 +675,7 @@ export class Menus {
         o.finale ? h('p', { class: 'line' }, tr('Nian is gone for another year. Behind you, one after another, every window in every village lights up. Nobody sleeps. Nobody wants to.', '年兽又要等一年才会再来。你身后，一扇接一扇，每个村子的每扇窗都亮了起来。没有人睡觉，也没有人想睡。'))
           : endless ? null : h('p', { class: 'line' }, o.stars === 3 ? tr('Not a mark on the gate. The village slept through it.', '村口毫发无伤，全村一觉睡到天亮。') : o.stars === 2 ? tr('A few lanterns to mend, and breakfast is ready.', '有几盏灯要补，早饭已经好了。') : tr('That was close. The rooster has never been more welcome.', '真险。公鸡从来没有这么受欢迎过。')),
         news.length ? h('div', { class: 'newsbox' }, news) : null, h('div', { class: 'cols' }, facts, report),
-        h('footer', { class: 'row2' }, btn(tr('Again', '再来一次'), leave(act.again), 'plain', 'rewind'), btn(tr('Map', '地图'), leave(act.map), act.next ? 'plain' : 'big', 'map'), act.next ? btn(`${tr('Next', '下一夜')}: ${tx(act.next.name)}`, leave(() => act.go(act.next!)), 'big') : null));
+        h('footer', { class: 'row2' }, btn(tr('Again', '再来一次'), leave(act.again), 'plain', 'rewind'), s.mode === 'daily' ? this.share(n, o) : null, btn(tr('Map', '地图'), leave(act.map), act.next ? 'plain' : 'big', 'map'), act.next ? btn(`${tr('Next', '下一夜')}: ${tx(act.next.name)}`, leave(() => act.go(act.next!)), 'big') : null));
       else {
         const worst = (Object.entries(t.leakedBy) as [EnemyId, number][]).sort((a, c) => c[1] * ENEMIES[c[0]].lives - a[1] * ENEMIES[a[0]].lives)[0];
         const past = n.sim.history.slice(-3).map((m, i, a) => ({ m, i: n.sim.history.length - a.length + i }));
@@ -667,7 +683,7 @@ export class Menus {
           worst ? h('div', { class: 'blame' }, this.host.pics.el(`foe:${worst[0]}`), h('div', null, h('b', null, tr(`${worst[1]} × ${tx(ENEMIES[worst[0]].name)} got through`, `${worst[1]} 个${tx(ENEMIES[worst[0]].name)}闯了过去`)), h('p', null, this.advice(worst[0])))) : null,
           past.length ? h('div', { class: 'undo' }, h('h3', null, tr('Turn back the night', '时光倒流')), h('div', { class: 'moments' }, past.map(({ m, i }) => h('button', { class: 'moment', type: 'button', on: { click: leave(() => act.rewind(i)) } }, h('b', null, m.wave === 0 ? tr('Start', '开始') : tr(`Wave ${m.wave + 1}`, `第 ${m.wave + 1} 波`)), h('span', null, icon('lamp'), String(m.lives)), h('span', null, icon('coin'), num(m.gold)))))) : null,
           h('div', { class: 'cols' }, facts, report),
-          h('footer', { class: 'row2' }, btn(tr('Map', '地图'), leave(act.map), 'plain', 'map'), btn(tr('Start over', '重新开始'), leave(act.again), 'big')));
+          h('footer', { class: 'row2' }, btn(tr('Map', '地图'), leave(act.map), 'plain', 'map'), s.mode === 'daily' ? this.share(n, o) : null, btn(tr('Start over', '重新开始'), leave(act.again), 'big')));
       }
     }, undefined, false);
   }

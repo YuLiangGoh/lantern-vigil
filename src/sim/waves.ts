@@ -13,6 +13,15 @@ const POOL: Record<0 | 1 | 2 | 3, readonly EnemyId[]> = {
 };
 const BOSS: Record<0 | 1 | 2 | 3, EnemyId> = { 0: 'boarking', 1: 'foxqueen', 2: 'taotie', 3: 'nian' };
 
+/**
+ * How much health everyone brings to the made-up nights, map by map. More enemies would not be harder, since each of them
+ * also pays. The numbers come from bots that played them many times: scripts/modes.ts.
+ */
+export const TOUGH: Record<'trial' | 'daily' | 'endless', number[]> = {
+  trial: [1.75, 2.2, 2.8, 0.9, 1.65, 0.85, 1.55, 1.1, 0.85, 1.85, 1.25, 1],
+  daily: [2.6, 3, 2.1, 1.4, 2.2, 2.1, 1.75, 1.9, 1.3, 1.35, 1.5, 1.25],
+  endless: [1.1, 1.25, 1.15, 1, 1.5, 1.25, 0.95, 1.25, 1.1, 0.9, 0.95, 0.85],
+};
 /** The first waves of a night that nobody wrote by hand: six for the trial, twelve for the daily one, three for the endless. */
 export const madeWaves = (level: LevelDef, mode: 'trial' | 'daily' | 'endless', seed: number): Wave[] => {
   const g = { rng: seed ^ 0x5bd1e995 }, trial = mode === 'trial';
@@ -35,7 +44,8 @@ export const makeWave = (s: HasRng, level: LevelDef, n: number, tough: number, e
   const bossy = endless ? (n + 1) % 10 === 0 : false;
   let left = budget, t = 0;
   if (bossy) {
-    groups.push({ t: 4, e: BOSS[level.region], n: 1 + Math.floor(n / 30), gap: 9, p: randInt(s, 0, roads - 1) });
+    // They take turns, beginning with the one who lives here.
+    groups.push({ t: 4, e: BOSS[((level.region + Math.floor(n / 10)) % 4) as 0], n: 1 + Math.floor(n / 40), gap: 9, p: randInt(s, 0, roads - 1) });
     left *= 0.45;
   }
   const parts = clamp(1 + randInt(s, 0, 2) + (n > 5 ? 1 : 0), 1, 4);

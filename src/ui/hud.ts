@@ -69,6 +69,10 @@ export class Hud implements Listener {
   private nextBtn: HTMLButtonElement;
   private nextTxt = h('span');
   private nextWave = -1;
+  /** The corners that belong to the hero, the powers and the next wave: left, top, right. */
+  private taken: [number, number, number][] = [];
+  private takenT = 0;
+  private low = h('div', { class: 'low' });
   private gongs: { road: number; el: HTMLElement; btn: HTMLButtonElement; left: HTMLElement; list: HTMLElement }[] = [];
   private ring = h('div', { class: 'ring' });
   private card = h('div', { class: 'card frame-dark' });
@@ -165,13 +169,14 @@ export class Hud implements Listener {
     this.nextBtn = h('button', { class: 'btn call', type: 'button', on: { click: () => this.call() } }, h('span', null, tr('Call now', '提前开始')), h('em'));
     this.next.append(h('div', { class: 'top' }, h('span', null, tr('Next wave', '下一波')), this.nextTxt), this.nextFoes, this.nextBtn);
 
+    put(this.low, this.heroEl, pw);
     this.root.append(
       this.hurt, this.paused, this.priceTag, this.bubble,
       this.purse,
       h('div', { class: 'dial' }, dial as unknown as Node, h('div', { class: 'what' }, this.wave, this.line), this.boss),
       h('div', { class: 'tools' },
         btn('rewind', tr('Go back to an earlier wave', '回到之前的波次'), () => this.toggleBack(), 'back-btn'), this.speed, this.pause, btn('menu', `${tr('Menu', '菜单')} (Esc)`, () => host.menu())),
-      this.back, h('div', { class: 'low' }, this.heroEl, pw), this.next, this.toasts, this.look, this.ring, this.card, this.aimTip, this.hint, this.shout);
+      this.back, this.low, this.next, this.toasts, this.look, this.ring, this.card, this.aimTip, this.hint, this.shout);
     put(this.paused, h('b', null, tr('Paused', '已暂停')), h('span', null, tr('You can still give orders.', '暂停时也能下命令。')));
     this.update(0);
   }
@@ -607,6 +612,10 @@ export class Hud implements Listener {
     say(this.nextBtn.lastElementChild!, bonus > 0 ? `+${bonus}` : '');
     flag(this.nextBtn, 'first', first);
     const W = innerWidth, H = innerHeight, e = this.em, m = 2.9 * e;
+    if (this.takenT-- <= 0) {
+      this.takenT = 30;
+      this.taken = [this.low, this.next].map((q) => [q.offsetLeft, q.offsetTop, q.offsetLeft + q.offsetWidth]);
+    }
     for (const g of this.gongs) {
       const p = S.paths[g.road]!;
       let x = 0, y = 0;
@@ -618,9 +627,7 @@ export class Hud implements Listener {
       }
       x = clamp(x, m, W - m);
       y = clamp(y, m + 3.4 * e, H - m - 2 * e);
-      // Out of the corners where the hero and the next wave have their places.
-      if (x < 13 * e || (W < H && x < W * 0.5)) y = Math.min(y, H - 11.5 * e);
-      if (x > W - 14 * e) y = Math.min(y, H - (W < H ? 19 : 13) * e);
+      for (const [l, t, r] of this.taken) if (x > l - 2.2 * e && x < r + 2.2 * e) y = Math.min(y, t - 2.7 * e);
       css(g.el, 'transform', `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`);
       css(g.btn, '--p', first ? '1' : clamp(1 - s.nextT / s.nextOf, 0, 1).toFixed(3));
       flag(g.el, 'first', first);

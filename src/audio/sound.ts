@@ -37,6 +37,12 @@ export const EFFECTS = {
   liondance: () => layer(SR, 4, [...Array.from({ length: 4 }, (_, b) => [0, 0.25, 0.5, 0.625, 0.75].map((t, i): [Wave, number, number] => [drum(SR, i % 2 ? 104 : 74, 0.34, 0.5, 3), b * 0.95 + t * 0.95, i ? 0.7 : 1])).flat(), ...Array.from({ length: 8 }, (_, b): [Wave, number, number] => [cymbal(SR, 0.4, 3), b * 0.475 + 0.24, 0.4])]),
   ult: () => layer(SR, 2.2, [[gong(SR, 147, 2, 0, 0.6, 12), 0, 0.7], [whoosh(SR, 0.9, 260, 3200, 1, 0.6, 14), 0, 0.7]]), dragon: () => layer(SR, 2.4, [[roar(SR, 70, 1.5, 7), 0, 0.9], [whoosh(SR, 2, 400, 1400, 0.8, 0.3, 15), 0, 0.7], [gong(SR, 147, 2, 0, 0.6, 12), 0, 0.5]]),
   swords: () => layer(SR, 2.4, Array.from({ length: 11 }, (_, i): [Wave, number, number] => [layer(SR, 0.3, [[whoosh(SR, 0.18, 2600 + i * 90, 7000, 2, 0.25, 20 + i), 0, 0.7], [bell(SR, 2600 + (i % 4) * 330, 0.22), 0.03, 0.3]]), i * 0.17, 0.5 + (i % 3) * 0.2])),
+  // A ladle on the edge of the wok, hot oil, and dinner is ready.
+  feast: () => layer(SR, 2.6, [...[0, 0.17, 0.44].map((t, i): [Wave, number, number] => [layer(SR, 0.6, [[bell(SR, 540 + i * 40, 0.55), 0, 0.8], [clapper(SR, 1150), 0, 0.5]]), t, 0.8]), [whoosh(SR, 1.5, 3600, 7600, 0.7, 0.18, 31), 0.5, 0.42], [run(SR, [659, 784, 988, 1319], 0.075, 0.7), 1.0, 0.7]]),
+  // The moon comes out from behind the clouds.
+  moonrise: () => layer(SR, 3.2, [[run(SR, [587, 784, 988, 1175, 1568, 1976], 0.13, 1.4), 0, 0.75], [gong(SR, 294, 2.8, 0.3, 0.3, 21), 0.05, 0.35], [whoosh(SR, 1.9, 700, 2600, 1, 0.65, 22), 0, 0.3]]),
+  // A heavy old door, and a draught from the other side.
+  hellgate: () => layer(SR, 3, [[squeak(SR, 96, 1.1, 23), 0, 0.55], [squeak(SR, 74, 0.8, 24), 0.5, 0.45], [gong(SR, 82, 2.7, -2, 0.45, 25), 0.75, 0.9], [whoosh(SR, 1.9, 950, 170, 4, 0.45, 26), 0.7, 0.8]]),
   levelup: () => run(SR, [587, 659, 880, 988, 1175], 0.055, 0.6), sad: () => run(SR, [587, 494, 440, 330], 0.11, 0.6, 'pluck'), happy: () => run(SR, [659, 880], 0.08, 0.5, 'pluck'), seal2: () => layer(SR, 1.4, [[drum(SR, 110, 0.3, 0.7), 0, 1], [run(SR, [784, 988, 1175, 1568], 0.07, 0.8), 0.1, 0.7]]),
 } satisfies Record<string, () => Wave>;
 export type Effect = keyof typeof EFFECTS;
@@ -64,6 +70,7 @@ const bed = (b: Biome): Wave => {
 };
 
 const TICKS: Record<Tick, [Effect, number]> = { tap: ['tap', 0.22], no: ['no', 0.5], open: ['open', 0.45], close: ['close', 0.35], aim: ['aim', 0.4], buy: ['buy', 0.4], card: ['card', 0.35], gong: ['gongtap', 0.5] };
+const ULTS: Record<string, Effect> = { 'mei!': 'dragon', 'bai!': 'swords', 'fong!': 'roar', 'wok!': 'feast', 'rabbit!': 'moonrise', 'zhong!': 'hellgate' };
 const VOICE: Partial<Record<EnemyId, readonly Effect[]>> = {};
 const SMALL: readonly Effect[] = ['small0', 'small1', 'small2'], BEAST: readonly Effect[] = ['beast0', 'beast1'], GHOST: readonly Effect[] = ['ghost0', 'ghost1'];
 for (const k of ['boar', 'wolf', 'centipede', 'segment', 'toad', 'jiangshi', 'skin'] as const) VOICE[k] = BEAST;
@@ -131,7 +138,9 @@ export class Sound implements Listener {
     this.volume(this.music, this.sound);
     void c.resume();
     // The everyday sounds first, so the first shot isn't late.
-    this.queue.push(...(['tap', 'open', 'close', 'card', 'no', 'build', 'buy', 'arrow', 'charm', 'mortar', 'blast0', 'small0', 'small1', 'tick', 'wave', 'clap2', 'watchgong', 'lit', 'pop0', 'pop1', 'pop2', 'pop3', 'pop4', 'thud', 'leak', 'up', 'coin'] satisfies Effect[]).map((k) => `fx:${k}`));
+    this.queue.push(...(['tap', 'open', 'close', 'card', 'no', 'build', 'buy', 'arrow', 'charm', 'mortar', 'blast0', 'small0', 'small1', 'tick', 'wave', 'clap2', 'watchgong', 'lit', 'pop0', 'pop1', 'pop2', 'pop3', 'pop4', 'thud', 'leak', 'up', 'coin',
+      // The long ones take a moment to make, and nobody should notice when.
+      'blast1', 'blast2', 'rocket', 'roar', 'dragon', 'swords', 'feast', 'moonrise', 'hellgate', 'liondance', 'call', 'crow', 'hugeend', 'seal2'] satisfies Effect[]).map((k) => `fx:${k}`));
   }
   volume(music: number, sound: number): void {
     this.music = music;
@@ -265,7 +274,7 @@ export class Sound implements Listener {
       case 'strike': if ((e.n ?? 0) > 0) this.hit(Math.random() < 0.4 ? 'clang' : 'thud', 0.11, { pan, gap: 0.09, spread: 0.3 }); break;
       case 'mandown': this.hit('down', 0.2, { pan, gap: 0.1 }); break;
       case 'power': this.hit(e.k === 'dance' ? 'liondance' : e.k === 'militia' ? 'call' : 'leap', e.k === 'dance' ? 0.75 : 0.5, { pan }); break;
-      case 'cast': if (e.k?.endsWith('!')) this.hit(e.k === 'mei!' ? 'dragon' : e.k === 'bai!' ? 'swords' : e.k === 'fong!' ? 'roar' : 'ult', 0.7, { pan, wet: 0.3 }); break;
+      case 'cast': if (e.k?.endsWith('!')) this.hit(ULTS[e.k] ?? 'ult', 0.7, { pan, wet: 0.3 }); break;
       case 'herolv': this.hit('levelup', 0.45, { pan }); break;
       case 'herodown': this.hit('sad', 0.55, { pan }); break;
       case 'heroback': this.hit('happy', 0.45, { pan }); break;

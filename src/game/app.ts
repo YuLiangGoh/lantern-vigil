@@ -60,6 +60,9 @@ export class App implements HudHost, InputHost, MenuHost {
   private place: 'title' | 'map' | 'night' = 'title';
   /** Something is shown that takes no orders. Calling this moves on. */
   private film: (() => void) | null = null;
+  private flown = new Set<string>();
+  /** What starts when the doors open. */
+  private curtain: (() => void) | null = null;
 
   constructor(view: HTMLCanvasElement, ui: HTMLElement) {
     this.ui = ui;
@@ -72,7 +75,10 @@ export class App implements HudHost, InputHost, MenuHost {
     this.stage = new Stage(view, this.quality);
     this.pics = new Portraits(this.stage.renderer);
     this.menus = new Menus(this);
-    this.keeper.onFeat = (f) => this.menus.stamp(f);
+    this.keeper.onFeat = (f) => {
+      this.menus.stamp(f);
+      this.sound.hit('seal2', 0.45, { gap: 0.4 });
+    };
     this.doors = h('div', { class: 'doors', 'aria-hidden': 'true' }, h('div', { class: 'leaf l' }, h('i', null, h('b', null, '福'))), h('div', { class: 'leaf r' }, h('i', null, h('b', null, '福'))));
     ui.append(this.menus.root, this.doors);
     listen(view, this);
@@ -127,12 +133,9 @@ export class App implements HudHost, InputHost, MenuHost {
     this.drop();
     const { level } = o, daily = o.mode === 'daily' ? dailyOf(this.day, LEVELS.length) : null;
     const sim = new Sim(level, o.state ?? {
-      mode: o.mode, diff: o.mode === 'vigil' ? this.store.d.diff : 'normal', hero: this.heroes().includes(this.store.d.hero) ? this.store.d.hero : 'mei', powers: this.powers(),
-      mods: (m) => {
-        this.perks(m);
-        daily?.twists.forEach((t) => t.apply(m));
-      },
-      ...(daily ? { seed: daily.seed } : {}),
+      mode: o.mode, diff: o.mode === 'vigil' ? this.store.d.diff : 'normal',
+      ...(daily ? { hero: daily.hero, powers: [...POWER_IDS], mods: daily.mods, seed: daily.seed }
+        : { hero: this.heroes().includes(this.store.d.hero) ? this.store.d.hero : 'mei', powers: this.powers(), mods: (m: Mods) => this.perks(m) }),
     });
     if (o.state) sim.save();
     const n = new Night(this.stage, level, sim, this.quality);
@@ -159,17 +162,24 @@ export class App implements HudHost, InputHost, MenuHost {
     const top = mode === 'daily' ? tr('Daily Vigil', '每日守夜') : mode === 'trial' ? tr('Ember Trial', '余烬试炼') : mode === 'endless' ? tr('Endless Night', '无尽长夜') : tr(`Night ${i}`, `第${'一二三四五六七八九十'[Math.min(i, 10) - 1]!}${i > 10 ? '一二'[i - 11]! : ''}夜`);
     const card = h('div', { class: 'nightcard' }, h('span', null, top), h('b', null, tx(n.level.name)));
     hud.root.classList.add('gone');
-    this.ui.append(card);
-    const fade = (): void => flag(card, 'off', true), id = setTimeout(fade, 2700);
-    rig.fly(rig.battle(), 2.9, vista(shape()), false, () => {
-      this.film = null;
-      hud.root.classList.remove('gone');
-      setTimeout(() => card.remove(), 900);
-    }, 2.1);
-    this.film = () => {
-      clearTimeout(id);
-      fade();
-      rig.skip();
+    rig.stay(vista(shape()));
+    this.film = () => undefined;
+    this.curtain = () => {
+      this.ui.append(card);
+      // Shorter for a place the player has flown over before.
+      const known = this.flown.has(n.level.id), wait = known ? 0.7 : 1.6;
+      this.flown.add(n.level.id);
+      const fade = (): void => flag(card, 'off', true), id = setTimeout(fade, wait * 1000 + 500);
+      rig.fly(rig.battle(), known ? 1.9 : 2.6, vista(shape()), false, () => {
+        this.film = null;
+        hud.root.classList.remove('gone');
+        setTimeout(() => card.remove(), 900);
+      }, wait);
+      this.film = () => {
+        clearTimeout(id);
+        fade();
+        rig.skip();
+      };
     };
   }
   /** A battle nobody plays, behind the title: a village that has everything, and a night that never ends. */
@@ -209,7 +219,7 @@ export class App implements HudHost, InputHost, MenuHost {
   }
   /** Take the current battle off the screen. */
   private drop(): void {
-    this.film = null;
+    this.film = this.curtain = null;
     this.ui.querySelectorAll('.nightcard, .skip').forEach((e) => e.remove());
     this.hud?.dispose();
     this.night?.dispose();
@@ -412,6 +422,8 @@ export class App implements HudHost, InputHost, MenuHost {
     await new Promise((r) => setTimeout(r, 160));
     flag(this.doors, 'open', true);
     this.busy = false;
+    this.curtain?.();
+    this.curtain = null;
   }
 
   // Each frame --------------------------------------------------------------

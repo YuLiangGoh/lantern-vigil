@@ -10,7 +10,7 @@ import type { Enemy } from './types.ts';
 const at: Spot = { x: 0, y: 0, dx: 1, dy: 0 };
 
 export const makeEnemy = (S: Sim, k: EnemyId, road: number, d: number, made = false): Enemy => {
-  const s = S.s, def = ENEMIES[k], hp = Math.round(def.hp * s.mods.enemyHp * S.hpScale);
+  const s = S.s, def = ENEMIES[k], hp = Math.round(def.hp * s.mods.enemyHp * S.hpScale * (def.boss && s.mode === 'endless' ? Math.min(1, 0.12 + s.wave * 0.028) : 1));
   const wide = Math.max(0, 0.78 - def.r * 0.75);
   const e: Enemy = {
     id: S.newId(), k, road, d, lane: def.big || k === 'centipede' || k === 'segment' ? 0 : randRange(s, -wide, wide), x: 0, y: 0, px: 0, py: 0, face: 0, hp, max: hp, st: 'walk',
