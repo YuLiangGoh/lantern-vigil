@@ -2,9 +2,9 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**A 3D tower defense game that lasts one night per level, from dusk to cockcrow.**
+**A 3D tower defense game where every level is one long night, from dusk to cockcrow.**
 
-![A dragon of light burns along a market street, a sword-rider's blades rain down by a bridge, the beast Nian leaps across the snow, the rooster crows at sunrise, and fireworks write 新年快乐 over the village](docs/night.webp)
+<img src="docs/night.webp" width="100%" alt="A dragon of light burns along a market street, a sword-rider's blades rain down by a bridge, the beast Nian leaps across the snow, the rooster crows at sunrise, and fireworks write 新年快乐 over the village">
 
 守岁 (*shǒu suì*) is the custom of staying up all night on New Year's Eve with every light burning, because the beast Nian fears light, red and noise. That custom is the game. Something comes down from the mountains after dark, your village is at the end of the road, and you hold on until the rooster crows.
 
@@ -57,7 +57,7 @@ One walks the road with you. Each has two skills and one great one, and they joi
 
 | <img src="docs/pics/mei.webp" width="110" alt=""> | <img src="docs/pics/wok.webp" width="110" alt=""> | <img src="docs/pics/fong.webp" width="110" alt=""> | <img src="docs/pics/rabbit.webp" width="110" alt=""> | <img src="docs/pics/bai.webp" width="110" alt=""> | <img src="docs/pics/zhong.webp" width="110" alt=""> |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Mei** 小梅<br>The Lamplighter | **Auntie Wok** 梁婶<br>Head of the Kitchen | **Master Fong** 方师傅<br>Lion Dancer | **Jade Rabbit** 玉兔<br>Apothecary of the Moon | **Bai** 白衣<br>The Sword-Rider | **Zhong Kui** 钟馗<br>The Ghost Catcher |
+| **Mei**<br>小梅<br>The Lamplighter | **Auntie Wok**<br>梁婶<br>Head of the Kitchen | **Master Fong**<br>方师傅<br>Lion Dancer | **Jade Rabbit**<br>玉兔<br>Apothecary of the Moon | **Bai**<br>白衣<br>The Sword-Rider | **Zhong Kui**<br>钟馗<br>The Ghost Catcher |
 
 ## On a phone
 

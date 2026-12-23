@@ -92,6 +92,9 @@
 .sheet > header h2 { font-size: 2em; line-height: 1.1; color: #ffdf9a; }
 .sheet .body { overflow: auto; overscroll-behavior: contain; min-height: 0; display: flex; flex-direction: column; gap: .75em; padding: .25em .3em; scrollbar-width: thin; scrollbar-color: #6a5a4a transparent; }
 .sheet .body > * { flex: none; }
+.plainlink { display: inline; padding: .3em 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+.plainlink:hover { color: var(--text); }
+.terms { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .8em/1.5 ui-monospace, Menlo, Consolas, monospace; color: #cfd3ea; user-select: text; -webkit-user-select: text; }
 .sheet h3 { font-size: 1.22em; line-height: 1.15; color: #ffcf82; }
 .sheet footer { display: flex; justify-content: center; padding-top: .2em; }
 /* Short screens: the main button never hides below the edge. */

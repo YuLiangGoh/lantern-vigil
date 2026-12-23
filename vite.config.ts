@@ -24,14 +24,17 @@ addEventListener('fetch', (e) => {
 });
 
 /** The licences of what comes with the game must travel with every copy of it. */
-const licences = (): Plugin => ({
-  name: 'licences',
-  apply: 'build',
-  generateBundle() {
-    const list = [['Three.js', 'node_modules/three/LICENSE'], ['Rakkas, here "Vigil Display"', 'src/assets/fonts/licenses/display-OFL.txt'], ['Ma Shan Zheng, here "Vigil Brush"', 'src/assets/fonts/licenses/brush-OFL.txt'], ['LXGW WenKai, here "Vigil Text"', 'src/assets/fonts/licenses/text-OFL.txt']];
-    this.emitFile({ type: 'asset', fileName: 'licenses.txt', source: `Lantern Vigil uses the work of others under these licences. The fonts were cut down to the characters the game needs and renamed.\n${list.map(([name, file]) => `\n${'='.repeat(100)}\n${name}\n${'='.repeat(100)}\n\n${readFileSync(new URL(file!, import.meta.url), 'utf8').trim()}\n`).join('')}` });
-  },
-});
+const licences = (): Plugin => {
+  const list = [['Three.js', 'node_modules/three/LICENSE'], ['Rakkas, here "Vigil Display"', 'src/assets/fonts/licenses/display-OFL.txt'], ['Ma Shan Zheng, here "Vigil Brush"', 'src/assets/fonts/licenses/brush-OFL.txt'], ['LXGW WenKai, here "Vigil Text"', 'src/assets/fonts/licenses/text-OFL.txt']] as const;
+  const line = '='.repeat(36), text = (): string => `Lantern Vigil uses the work of others under these licences. The fonts were cut down to the characters the game needs and renamed.\n${list.map(([name, file]) => `\n${line}\n${name}\n${line}\n\n${readFileSync(new URL(file, import.meta.url), 'utf8').trim()}\n`).join('')}`;
+  return {
+    name: 'licences',
+    configureServer: (s) => void s.middlewares.use('/licenses.txt', (_, r) => void r.setHeader('content-type', 'text/plain; charset=utf-8').end(text())),
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'licenses.txt', source: text() });
+    },
+  };
+};
 
 export default defineConfig({
   // Relative, so the build runs from any folder or sub-path.

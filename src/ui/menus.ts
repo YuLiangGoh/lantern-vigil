@@ -150,7 +150,7 @@ export class Menus {
     this.sheet(tr('About', '关于'), 'narrow', (b) => put(b,
       h('p', null, tr('On New Year\'s Eve, families across China stay up all night with every lamp lit. The custom is called shǒu suì, "keeping the year". Long ago, people say, a beast named Nian came down from the mountains on that night. It feared three things: light, the colour red, and noise.', '除夕夜，家家户户点亮所有的灯，整夜不睡，这叫守岁。传说很久以前，每到这一夜，年兽就会下山。它只怕三样东西：火光、红色和响声。')),
       h('p', null, tr('Every model, picture, sound and tune here is made by code while you play. The three typefaces are Rakkas, Ma Shan Zheng and LXGW WenKai, all under the SIL Open Font License.', '这里的模型、图画、声音和音乐，都是游戏运行时由代码生成的。三款字体为 Rakkas、马善政楷书和霞鹜文楷，均采用 SIL 开放字体许可。')),
-      h('p', { class: 'dim' }, tr('Your progress stays in this browser. Nothing is sent anywhere.', '进度只保存在这个浏览器里，不会发送到任何地方。'), ' ', h('a', { href: './licenses.txt', target: '_blank', rel: 'noopener' }, tr('Licences', '许可文件')))));
+      h('p', { class: 'dim' }, tr('Your progress stays in this browser. Nothing is sent anywhere.', '进度只保存在这个浏览器里，不会发送到任何地方。'), ' ', h('button', { class: 'plainlink', type: 'button', on: { click: () => this.licences() } }, tr('Licences', '许可文件')))));
   }
 
   // The scroll --------------------------------------------------------------
@@ -585,6 +585,14 @@ export class Menus {
             this.clear();
             host.toTitle();
           }), 'plain small', 'trash')), note);
+    });
+  }
+  /** What the game borrows, and on which terms. In a panel, because an installed app has no way back from a bare text file. */
+  private licences(): void {
+    this.sheet(() => tr('Licences', '许可文件'), '', (b) => {
+      const box = h('pre', { class: 'terms' }, '…');
+      put(b, box);
+      fetch('./licenses.txt').then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))).then((t) => say(box, t), () => say(box, tr('The texts could not be loaded. They are in licenses.txt, next to the game.', '文件没能载入。它们在游戏旁边的 licenses.txt 里。')));
     });
   }
   /** The browser won't copy by itself, so show the text. */

@@ -94,7 +94,7 @@ canvas (`scroll.ts`). On upright phones the camera turns by 90 degrees.
   `save.ts` reads it defensively, so a damaged or older save never stops the game. Players can copy their
   progress as text and paste it on another device.
 - `vite build` writes a service worker with the list of files. It is not active with `npm run dev`.
-- The build also contains `licenses.txt` for Three.js and the fonts, linked from the About panel.
+- The build also contains `licenses.txt` for Three.js and the fonts. The About panel shows it.
 
 ## Text
 
