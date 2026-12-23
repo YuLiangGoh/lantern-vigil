@@ -652,12 +652,12 @@ export class Hud implements Listener {
         const d = ENEMIES[e.k];
         put(this.look, hidden ? h('i', { class: 'pic q' }, '?') : this.host.pics.el(`foe:${e.k}`),
           h('div', null, h('b', null, hidden ? tr('A neighbour?', '邻居？') : tx(d.name)), h('div', { class: 'bar' }, this.lookHp, this.lookNum),
-            h('p', null, hidden ? tr('Walks oddly.', '走路的样子有点怪。') : `${tr('Armor', '护甲')} ${grade(armor)} · ${tr('Magic resist', '法抗')} ${grade(d.resist)}`),
+            h('p', null, hidden ? tr('Walks oddly.', '走路的样子有点怪。') : `${tr('Armour', '护甲')} ${grade(armor)} · ${tr('Magic resist', '法抗')} ${grade(d.resist)}`),
             hidden ? null : h('p', { class: 'dim' }, d.traits.map((t) => tx(t)).join(' · '))),
           hidden ? null : h('button', { class: 'rb small', type: 'button', 'aria-label': tr('More', '详情'), on: { click: () => this.host.book(e.k) } }, icon('info')));
       } else if (m) {
         put(this.look, this.host.pics.el(m.k === 'hero' ? `hero:${n.s.hero!.hero}` : `man:${m.k}`),
-          h('div', null, h('b', null, manName(m)), h('div', { class: 'bar ours' }, this.lookHp, this.lookNum), h('p', null, `${tr('Damage', '伤害')} ${Math.round(m.lo)}–${Math.round(m.hi)} · ${tr('Armor', '护甲')} ${grade(m.armor)}`)));
+          h('div', null, h('b', null, manName(m)), h('div', { class: 'bar ours' }, this.lookHp, this.lookNum), h('p', null, `${tr('Damage', '伤害')} ${Math.round(m.lo)}–${Math.round(m.hi)} · ${tr('Armour', '护甲')} ${grade(m.armor)}`)));
       }
     }
     const o = e ?? m;

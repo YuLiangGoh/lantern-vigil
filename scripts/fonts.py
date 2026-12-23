@@ -53,7 +53,7 @@ def source(name: str) -> pathlib.Path:
 
 def cut(name: str, family: str, chars: set[str], out: str) -> str:
     opt = subset.Options(flavor="woff2", layout_features=["kern", "liga", "mark", "mkmk", "ccmp", "locl", "tnum", "lnum"], hinting=False, desubroutinize=True, notdef_outline=True)
-    font = TTFont(source(name))
+    font = TTFont(source(name), recalcTimestamp=False)
     have = set(font.getBestCmap())
     keep = {c for c in chars if ord(c) in have}
     s = subset.Subsetter(opt)

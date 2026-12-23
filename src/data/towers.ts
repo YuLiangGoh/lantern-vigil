@@ -76,7 +76,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
   shrine: {
     id: 'shrine',
     name: ['Talisman Shrine', '符坛'],
-    role: ['Magic that ignores armor.', '法术伤害，无视护甲。'],
+    role: ['Magic that ignores armour.', '法术伤害，无视护甲。'],
     levels: [
       { cost: 100, range: 5.6, dmg: [13, 21], rate: 1.5, type: 'magic', air: true, ground: true },
       { cost: 150, range: 6.1, dmg: [28, 44], rate: 1.5, type: 'magic', air: true, ground: true },
@@ -111,7 +111,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
 export const MASTERIES: Record<MasteryId, MasteryDef> = {
   repeater: {
     id: 'repeater', of: 'archer', name: ['Repeater Loft', '连弩楼'],
-    desc: ['A wall of bolts that never stops. Weak against heavy armor.', '弩箭连发不停。对重甲较弱。'],
+    desc: ['A wall of bolts that never stops. Weak against heavy armour.', '弩箭连发不停。对重甲较弱。'],
     cost: 230, range: 6.7, dmg: [12, 18], rate: 0.24, type: 'phys', air: true, ground: true,
     skills: [
       { name: ['Fire Arrows', '火箭'], desc: ['Bolts set enemies alight: {a} damage a second for 3 s.', '弩箭点燃敌人，每秒 {a} 点伤害，持续 3 秒。'], cost: [120, 100, 100], a: [9, 17, 26] },
@@ -120,7 +120,7 @@ export const MASTERIES: Record<MasteryId, MasteryDef> = {
   },
   moonbow: {
     id: 'moonbow', of: 'archer', name: ['Moonbow Terrace', '射月台'],
-    desc: ['One archer, very far, very hard. Half of armor means nothing to them.', '一名神射手，射程极远，威力极大，无视一半护甲。'],
+    desc: ['One archer, very far, very hard. Half of armour means nothing to them.', '一名神射手，射程极远，威力极大，无视一半护甲。'],
     cost: 230, range: 9.2, dmg: [58, 88], rate: 1.35, type: 'phys', air: true, ground: true, pierce: 0.5,
     skills: [
       { name: ['Tenth Sun', '射日'], desc: ['Every 15 s, a golden arrow at the toughest enemy for {a} true damage.', '每 15 秒对最强的敌人射出金箭，造成 {a} 点真实伤害。'], cost: [200, 170, 170], a: [260, 460, 720] },
@@ -141,7 +141,7 @@ export const MASTERIES: Record<MasteryId, MasteryDef> = {
     desc: ['Terracotta soldiers. Slow to fall, and they get back up.', '陶俑武士，极难打倒，倒下后还会重新站起。'],
     cost: 250, range: 5.3, dmg: [16, 26], rate: 1.25, type: 'phys', air: false, ground: true, men: { hp: 390, armor: 0.5, n: 3, back: 12 },
     skills: [
-      { name: ['Kiln-Fired', '窑变'], desc: ['Armor +{a}%. Attackers take back {b}% of their blow.', '护甲 +{a}%，反弹 {b}% 受到的伤害。'], cost: [140, 120, 120], a: [8, 14, 20], b: [20, 35, 50] },
+      { name: ['Kiln-Fired', '窑变'], desc: ['Armour +{a}%. Attackers take back {b}% of their blow.', '护甲 +{a}%，反弹 {b}% 受到的伤害。'], cost: [140, 120, 120], a: [8, 14, 20], b: [20, 35, 50] },
       { name: ['The General', '将军俑'], desc: ['A fourth soldier with {a} health and a halberd that hits everyone near.', '增派一名 {a} 生命的将军，长戟横扫周围敌人。'], cost: [240, 160, 160], a: [650, 950, 1300] },
     ],
   },
@@ -195,7 +195,7 @@ export const MASTERIES: Record<MasteryId, MasteryDef> = {
     desc: ['One beam that grows hotter the longer it holds.', '一束强光，照得越久越烫。'],
     cost: 300, range: 5.2, dmg: [36, 210], rate: 0, type: 'magic', air: true, ground: true, light: 5.2, burn: 14,
     skills: [
-      { name: ['True Shape', '现形'], desc: ['The target loses {a}% of its armor and magic resistance.', '目标失去 {a}% 的护甲和法抗。'], cost: [170, 140, 140], a: [35, 60, 85] },
+      { name: ['True Shape', '现形'], desc: ['The target loses {a}% of its armour and magic resistance.', '目标失去 {a}% 的护甲和法抗。'], cost: [170, 140, 140], a: [35, 60, 85] },
       { name: ['Split Light', '分光'], desc: ['The beam also catches {a} more, at 60% strength.', '光束额外照射 {a} 个目标，威力为 60%。'], cost: [220, 200], a: [1, 2] },
     ],
   },

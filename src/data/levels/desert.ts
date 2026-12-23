@@ -10,7 +10,7 @@ export const pass: LevelDef = {
     'Beyond this gate there is only wind and old poems. And now, it seems, an army: three columns, perfectly in step, coming home three hundred years late.',
     '出了这道关，只剩风沙和旧诗。现在好像还多了一支军队：三路纵队，步伐整齐，晚了三百年才回家。',
   ],
-  tip: ['Ghost Soldiers wear heavy armor. Magic and lantern light go straight through it.', '阴兵身披重甲，法术和灯火可以直接穿透。'],
+  tip: ['Ghost Soldiers wear heavy armour. Magic and lantern light go straight through it.', '阴兵身披重甲，法术和灯火可以直接穿透。'],
   pin: [0.576, 0.656],
   roads: [
     [[-26, -2.6], [-19, -3], [-14, -4.8], [-8.8, -4.6], [-5.4, -1.8], [-1, -0.2], [3.4, -1.2], [5, -4.2], [5, -9.8]],
@@ -100,7 +100,7 @@ export const army: LevelDef = {
     wave(g('ghost', 16, 0.41), g('ghost', 16, 0.41, 0, 1), g('drummer', 2, 3, 2), g('drummer', 2, 3, 2, 1), g('centipede', 2, 7, 8), g('ogre', 4, 2.4, 12, 1), g('toad', 2, 5, 9)),
   ],
   watches: [2, 3, 3, 3, 2],
-  trial: { ban: ['shrine', 'lantern'], note: ['No Talisman Shrines or Lantern Houses. Good luck with the armor.', '不能建符坛和灯楼。那些铠甲，祝你好运。'] },
+  trial: { ban: ['shrine', 'lantern'], note: ['No Talisman Shrines or Lantern Houses. Good luck with the armour.', '不能建符坛和灯楼。那些铠甲，祝你好运。'] },
 };
 
 export const table: LevelDef = {

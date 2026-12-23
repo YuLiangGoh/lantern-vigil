@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
@@ -16,9 +17,19 @@ addEventListener('activate', (e) => e.waitUntil(caches.keys().then((all) => Prom
 addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   // The page comes from the network while there is one, so a new version is seen at once. Everything else has its version in its name.
-  e.respondWith(e.request.mode === 'navigate' ? fetch(e.request).catch(() => caches.match('./')) : caches.match(e.request).then((r) => r ?? fetch(e.request)));
+  e.respondWith(e.request.mode === 'navigate' ? fetch(e.request).catch(() => caches.match(e.request).then((r) => r ?? caches.match('./'))) : caches.match(e.request).then((r) => r ?? fetch(e.request)));
 });
 ` });
+  },
+});
+
+/** The licences of what comes with the game must travel with every copy of it. */
+const licences = (): Plugin => ({
+  name: 'licences',
+  apply: 'build',
+  generateBundle() {
+    const list = [['Three.js', 'node_modules/three/LICENSE'], ['Rakkas, here "Vigil Display"', 'src/assets/fonts/licenses/display-OFL.txt'], ['Ma Shan Zheng, here "Vigil Brush"', 'src/assets/fonts/licenses/brush-OFL.txt'], ['LXGW WenKai, here "Vigil Text"', 'src/assets/fonts/licenses/text-OFL.txt']];
+    this.emitFile({ type: 'asset', fileName: 'licenses.txt', source: `Lantern Vigil uses the work of others under these licences. The fonts were cut down to the characters the game needs and renamed.\n${list.map(([name, file]) => `\n${'='.repeat(100)}\n${name}\n${'='.repeat(100)}\n\n${readFileSync(new URL(file!, import.meta.url), 'utf8').trim()}\n`).join('')}` });
   },
 });
 
@@ -26,7 +37,7 @@ export default defineConfig({
   // Relative, so the build runs from any folder or sub-path.
   base: './',
   build: { target: 'es2022', chunkSizeWarningLimit: 1600 },
-  plugins: [offline()],
+  plugins: [licences(), offline()],
   server: { port: 5199, strictPort: true },
   test: { environment: 'node', testTimeout: 180_000 },
 });

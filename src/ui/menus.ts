@@ -150,7 +150,7 @@ export class Menus {
     this.sheet(tr('About', '关于'), 'narrow', (b) => put(b,
       h('p', null, tr('On New Year\'s Eve, families across China stay up all night with every lamp lit. The custom is called shǒu suì, "keeping the year". Long ago, people say, a beast named Nian came down from the mountains on that night. It feared three things: light, the colour red, and noise.', '除夕夜，家家户户点亮所有的灯，整夜不睡，这叫守岁。传说很久以前，每到这一夜，年兽就会下山。它只怕三样东西：火光、红色和响声。')),
       h('p', null, tr('Every model, picture, sound and tune here is made by code while you play. The three typefaces are Rakkas, Ma Shan Zheng and LXGW WenKai, all under the SIL Open Font License.', '这里的模型、图画、声音和音乐，都是游戏运行时由代码生成的。三款字体为 Rakkas、马善政楷书和霞鹜文楷，均采用 SIL 开放字体许可。')),
-      h('p', { class: 'dim' }, tr('Your progress stays in this browser. Nothing is sent anywhere.', '进度只保存在这个浏览器里，不会发送到任何地方。'))));
+      h('p', { class: 'dim' }, tr('Your progress stays in this browser. Nothing is sent anywhere.', '进度只保存在这个浏览器里，不会发送到任何地方。'), ' ', h('a', { href: './licenses.txt', target: '_blank', rel: 'noopener' }, tr('Licences', '许可文件')))));
   }
 
   // The scroll --------------------------------------------------------------
@@ -445,7 +445,7 @@ export class Menus {
       ['sell', tr('Change your mind', '可以反悔'), tr('A tower built since the last wave started sells for its full price. Older ones give back 70%.', '上一波开始之后新建的塔，出售全额退款，更早的退 70%。')],
       ['rewind', tr('Turn back the night', '时光倒流'), tr('Go back to just before any wave, as often as you like. It costs nothing.', '随时可以回到任何一波之前，次数不限，也没有代价。')],
       ['aim', tr('Aim', '瞄准'), tr('Towers shoot at whoever is closest to the gate. Open a tower to give it another habit.', '塔默认攻击最接近村口的敌人。点开一座塔可以换个习惯。')],
-      ['shield', tr('Armor and magic', '护甲与法术'), tr('Arrows bounce off armor, magic does not. Fox Witches and brides shrug off magic. Fire and blasts do a little of both.', '护甲挡箭，不挡法术。狐巫和纸新娘不怕法术。火焰和爆炸两边都沾一点。')],
+      ['shield', tr('Armour and magic', '护甲与法术'), tr('Arrows bounce off armour, magic does not. Fox Witches and brides shrug off magic. Fire and blasts do a little of both.', '护甲挡箭，不挡法术。狐巫和纸新娘不怕法术。火焰和爆炸两边都沾一点。')],
     ];
   }
 
@@ -711,7 +711,7 @@ export class Menus {
     if (d.boss) return tr('Bosses need time. Hold them with fighters inside the reach of your strongest towers, in the light.', '打首领需要时间。让武师把它拖在最强的塔旁边，最好还在光里。');
     if (k === 'toad') return tr('Fighters cannot hold a toad. Quick towers near the end of the road can.', '武师拦不住金蟾。在路的末段放几座攻击快的塔。');
     if (d.fly) return tr('Firecrackers and fighters cannot reach flyers. Archers, shrines and Lantern Houses can.', '炮仗和武师碰不到会飞的。箭楼、符坛和灯楼可以。');
-    if (d.armor >= 0.4) return tr('Arrows bounce off that armor. Use Talisman Shrines, and light.', '箭射不穿那层甲。用符坛，再加上灯光。');
+    if (d.armor >= 0.4) return tr('Arrows bounce off that armour. Use Talisman Shrines, and light.', '箭射不穿那层甲。用符坛，再加上灯光。');
     if (d.resist >= 0.4) return tr('Magic barely tickles it. Use arrows and firecrackers.', '法术对它没什么用。用箭和炮仗。');
     if (d.speed >= 1.7) return tr('Too fast to shoot at for long. A Guard Hall at a corner makes it stop.', '跑得太快，塔打不了几下。在弯道放一座武馆，让它停下来。');
     if (d.hp >= 500) return tr('It takes a lot of hits. Hold it with fighters where several towers reach.', '它很耐打。用武师把它拖在几座塔都打得到的地方。');

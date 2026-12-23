@@ -32,8 +32,8 @@ export interface EnemyDef {
 
 const T = {
   fast: ['Fast', '速度快'],
-  armor: ['Armored: use magic', '有护甲：用法术'],
-  heavy: ['Heavy armor: use magic or light', '重甲：用法术或灯光'],
+  armor: ['Armoured: use magic', '有护甲：用法术'],
+  heavy: ['Heavy armour: use magic or light', '重甲：用法术或灯光'],
   warded: ['Resists magic', '有法抗'],
   fly: ['Flies: fighters can\'t hold it', '会飞：武师拦不住'],
   strong: ['Hits hard', '攻击凶猛'],

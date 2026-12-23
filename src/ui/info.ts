@@ -59,7 +59,7 @@ export const towerRows = (S: Sim, t: { k: TowerId; lv: number; m: MasteryId | nu
     const hp = (l: typeof la): string => String(Math.round((l.men?.hp ?? 0) * S.s.mods.menHp)), ar = (l: typeof la): string => `${Math.round(Math.min(0.8, (l.men?.armor ?? 0) + S.s.mods.menArmor) * 100)}%`;
     row('heart', tr('Health', '生命'), hp(la), lb ? hp(lb) : undefined);
     row('sword', tr('Damage', '伤害'), range(a.lo, a.hi), b ? range(b.lo, b.hi) : undefined);
-    row('shield', tr('Armor', '护甲'), ar(la), lb ? ar(lb) : undefined);
+    row('shield', tr('Armour', '护甲'), ar(la), lb ? ar(lb) : undefined);
     row('clock', tr('Back in', '归队'), `${n1(la.men.back * S.s.mods.menBack)} s`);
     return rows;
   }
@@ -90,7 +90,7 @@ export const foeRows = (k: EnemyId): Row[] => {
   const e = ENEMIES[k];
   return [
     { icon: 'heart', label: tr('Health', '生命'), now: num(e.hp) },
-    { icon: 'shield', label: tr('Armor', '护甲'), now: grade(e.armor) },
+    { icon: 'shield', label: tr('Armour', '护甲'), now: grade(e.armor) },
     { icon: 'bolt', label: tr('Magic resist', '法抗'), now: grade(e.resist) },
     { icon: 'foot', label: tr('Speed', '速度'), now: pace(e.speed) },
     { icon: 'sword', label: tr('Damage', '伤害'), now: e.dmg[1] > 0 ? range(e.dmg[0], e.dmg[1]) : '–' },

@@ -39,7 +39,7 @@ export const BRANCHES: readonly Branch[] = [
     perks: [
       { name: ['Good Eyes', '好眼力'], desc: ['Archer towers reach 8% farther.', '箭楼射程 +8%。'], cost: 1, apply: (m) => { m.archerRange += 0.08; } },
       { name: ['Goose Feathers', '雁翎'], desc: ['Arrows do 8% more damage.', '箭矢伤害 +8%。'], cost: 1, apply: (m) => { m.archerDmg += 0.08; } },
-      { name: ['Bodkin Points', '破甲箭头'], desc: ['Arrows ignore 12% of armor.', '箭矢无视 12% 护甲。'], cost: 2, apply: (m) => { m.archerPierce += 0.12; } },
+      { name: ['Bodkin Points', '破甲箭头'], desc: ['Arrows ignore 12% of armour.', '箭矢无视 12% 护甲。'], cost: 2, apply: (m) => { m.archerPierce += 0.12; } },
       { name: ['High Ground', '居高临下'], desc: ['Another 7% reach.', '射程再 +7%。'], cost: 2, apply: (m) => { m.archerRange += 0.07; } },
       { name: ['Twin Nock', '双箭齐发'], desc: ['One arrow in eight brings a friend.', '八分之一的概率多射一箭。'], cost: 3, apply: (m) => { m.archerTwin += 0.125; } },
     ],
@@ -48,7 +48,7 @@ export const BRANCHES: readonly Branch[] = [
     id: 'fist', name: ['Fist', '拳'], color: '#e2954a',
     perks: [
       { name: ['Breakfast', '吃饱再打'], desc: ['Fighters have 10% more health.', '武师生命 +10%。'], cost: 1, apply: (m) => { m.menHp += 0.1; } },
-      { name: ['Padded Vests', '棉甲'], desc: ['Fighters get 6% more armor.', '武师护甲 +6%。'], cost: 1, apply: (m) => { m.menArmor += 0.06; } },
+      { name: ['Padded Vests', '棉甲'], desc: ['Fighters get 6% more armour.', '武师护甲 +6%。'], cost: 1, apply: (m) => { m.menArmor += 0.06; } },
       { name: ['Back on Your Feet', '站起来'], desc: ['Fighters return 20% sooner. Rally flags reach 15% farther.', '武师归队快 20%，集结范围 +15%。'], cost: 2, apply: (m) => { m.menBack *= 0.8; m.rally += 0.15; } },
       { name: ['Horse Stance', '马步'], desc: ['Another 15% health.', '生命再 +15%。'], cost: 2, apply: (m) => { m.menHp += 0.15; } },
       { name: ['Not Yet', '还没完'], desc: ['The blow that would drop a fighter leaves them standing for one more second.', '致命一击后，武师还能多撑一秒。'], cost: 3, apply: (m) => { m.menStand = 1; } },
