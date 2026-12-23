@@ -40,11 +40,11 @@ const KEYS: readonly Key[] = [
 ];
 
 /** Each land pushes the colours its own way. */
-const TINT: Record<Biome, { sun: string; sky: string; mist: string; fill: number; power: number }> = {
+const TINT: Record<Biome, { sun: string; sky: string; mist: string; fill: number; power: number; pale?: number }> = {
   village: { sun: '#ffffff', sky: '#ffffff', mist: '#ffffff', fill: 1, power: 1 },
   river: { sun: '#fff6f0', sky: '#e8fbff', mist: '#e6f8f4', fill: 1.02, power: 0.97 },
   desert: { sun: '#fff0dc', sky: '#fff2e6', mist: '#ffe9d2', fill: 0.92, power: 0.92 },
-  snow: { sun: '#f4f8ff', sky: '#eaf4ff', mist: '#eef6ff', fill: 0.78, power: 0.72 },
+  snow: { sun: '#f4f8ff', sky: '#eaf4ff', mist: '#eef6ff', fill: 0.8, power: 0.72, pale: 0.5 },
 };
 
 const COLORS = ['sun', 'sky', 'ground', 'mist', 'top', 'horizon', 'ridge', 'rim'] as const;
@@ -70,6 +70,12 @@ export const lookAt = (hour: number, biome: Biome, out: Look): Look => {
   out.sky.multiply(tint.sky);
   out.mist.multiply(tint.mist);
   out.horizon.multiply(tint.mist);
+  // Snow throws back so much of the sky that a night over it needs less blue.
+  const pale = (TINT[biome].pale ?? 0) * out.stars;
+  if (pale > 0) for (const c of [out.sky, out.sun]) {
+    const l = c.r * 0.25 + c.g * 0.6 + c.b * 0.15;
+    c.setRGB(lerp(c.r, l * 0.86, pale), lerp(c.g, l * 1.04, pale), lerp(c.b, l * 1.5, pale));
+  }
   out.fill *= TINT[biome].fill;
   out.power *= TINT[biome].power;
   return out;

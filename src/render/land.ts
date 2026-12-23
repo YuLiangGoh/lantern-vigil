@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, DataTexture, Group, LinearFilter, Mesh, PlaneGeometry, RGBAFormat, ShaderMaterial, UnsignedByteType, Vector3, Vector4 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Group, LinearFilter, Mesh, PlaneGeometry, RGBAFormat, ShaderMaterial, UnsignedByteType, Vector3, Vector4 } from 'three';
 import { clamp, clamp01, dist, fbm, lerp, noise2, smooth } from '../core/math.ts';
 import type { Biome, LevelDef } from '../data/types.ts';
 import { buildPath, type Path } from '../sim/path.ts';
@@ -74,6 +74,7 @@ export class Land {
   private splatData = new Uint8Array(SW * SH * 4);
   hasWater = false;
   readonly decks: Deck[] = [];
+  private falls: { x: number; z: number; dx: number; dz: number; w: number }[] = [];
 
   readonly level: LevelDef;
   constructor(level: LevelDef) {
@@ -86,6 +87,7 @@ export class Land {
     this.splat.minFilter = this.splat.magFilter = LinearFilter;
     this.group.add(this.ground());
     if (this.hasWater) this.group.add(this.water());
+    if (this.falls.length) this.group.add(this.spill());
   }
 
   private stamp(buf: Float32Array, x: number, z: number, reach: number, f: (d: number, old: number, wx: number, wz: number) => number): void {
@@ -100,6 +102,10 @@ export class Land {
 
   private fields(): void {
     for (const p of this.roads) for (let i = 0; i < p.xs.length; i += 2) this.stamp(this.road, p.xs[i]!, p.ys[i]!, 4.2, (d, old) => Math.min(d, old));
+    for (const p of this.level.scenery.pave ?? []) {
+      const line = p.pts.length > 1 ? buildPath(p.pts) : { xs: [p.pts[0]![0]], ys: [p.pts[0]![1]] };
+      for (let i = 0; i < line.xs.length; i += 2) this.stamp(this.road, line.xs[i]!, line.ys[i]!, p.w + 3, (d, old) => Math.min(old, Math.max(0.6, d - p.w + 1.05)));
+    }
     for (const w of this.level.scenery.water ?? []) {
       this.hasWater = true;
       if (w.pond) {
@@ -110,9 +116,13 @@ export class Land {
         });
       } else {
         const p = buildPath(w.pts);
-        for (let i = 0; i < p.xs.length; i += 2) {
-          const half = w.w * (0.9 + 0.25 * noise2(i * 0.03, 3, this.level.scenery.seed));
-          this.stamp(this.wet, p.xs[i]!, p.ys[i]!, half + 3.2, (d, old) => Math.min(old, d - half));
+        const half = (i: number): number => w.w * (0.9 + 0.25 * noise2(i * 0.03, 3, this.level.scenery.seed));
+        for (let i = 0; i < p.xs.length; i += 2) this.stamp(this.wet, p.xs[i]!, p.ys[i]!, half(i) + 3.2, (d, old) => Math.min(old, d - half(i)));
+        // Where it runs over the edge it falls.
+        if (!w.still) for (const way of [1, -1]) {
+          let i = way > 0 ? p.xs.length - 1 : 0;
+          while (i >= 0 && i < p.xs.length && this.inland(p.xs[i]!, p.ys[i]!) < 0.25) i -= way;
+          if (i > 0 && i < p.xs.length - 1) this.falls.push({ x: p.xs[i]!, z: p.ys[i]!, dx: p.dx[i]! * way, dz: p.dy[i]! * way, w: half(i) });
         }
       }
     }
@@ -150,6 +160,10 @@ export class Land {
     }
     const rd = this.roadDist(x, z);
     h *= smooth(1.1, 3.6, rd);
+    for (const k of sc.pits ?? []) {
+      const out = Math.max(Math.abs(x - k.x) - k.w, Math.abs(z - k.y) - k.h) + (noise2(x * 1.3, z * 1.3, s + 8) - 0.5) * 0.35;
+      h = lerp(-k.deep + (noise2(x * 0.8, z * 0.8, s + 9) - 0.5) * 0.12, h * smooth(0, 2.4, out), smooth(-0.3, 0.3, out));
+    }
     for (const [px, pz] of this.level.plots) h *= smooth(1.25, 2.7, dist(x, z, px, pz));
     for (const [px, pz] of this.level.posts) h *= smooth(0.3, 1.1, dist(x, z, px, pz));
     // A worn road sits a little lower than the grass.
@@ -220,6 +234,13 @@ export class Land {
   /** Call once everything is placed. */
   finish(): void {
     const d = this.splatData;
+    if (this.hasWater) for (let j = 0; j < SH; j++) for (let i = 0; i < SW; i++) {
+      const at = j * SW + i;
+      if (this.wet[at]! < 1.5) {
+        const over = -this.inland(FIELD.x0 + (i + 0.5) / PX, FIELD.z0 + (j + 0.5) / PX) - 0.1;
+        if (over > 0) this.wet[at] = Math.max(this.wet[at]!, over * 1.4);
+      }
+    }
     for (let i = 0; i < SW * SH; i++) {
       d[i * 4] = 255 * clamp01(this.road[i]! / 4);
       d[i * 4 + 1] = 255 * clamp01((this.wet[i]! + 2) / 4);
@@ -334,6 +355,52 @@ export class Land {
     const m = new Mesh(new PlaneGeometry(FIELD.w, FIELD.d).rotateX(-Math.PI / 2).translate(FIELD.x0 + FIELD.w / 2, WATER_Y, FIELD.z0 + FIELD.d / 2), mat);
     m.name = 'water';
     m.renderOrder = 1;
+    return m;
+  }
+
+  /** Rivers pour off the edge of the land into the clouds. */
+  private spill(): Mesh {
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [], nu = 10, nv = 16;
+    for (const f of this.falls) {
+      const b = pos.length / 3;
+      for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+        const u = i / nu - 0.5, v = j / nv, t = v * 1.75, wide = f.w * 2 * (1 + 0.16 * v), bow = 0.22 * Math.cos(u * Math.PI);
+        const out = -1.3 + Math.min(t, 0.35) * 3.2 + Math.max(0, t - 0.35) * 0.95 + bow, drop = t < 0.35 ? 0.02 : 4.9 * (t - 0.35) ** 2 * 1.6;
+        pos.push(f.x + f.dx * out - f.dz * u * wide, WATER_Y + 0.03 - drop, f.z + f.dz * out + f.dx * u * wide);
+        uv.push(u + 0.5, v);
+      }
+      for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+        const a = b + j * (nu + 1) + i;
+        idx.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1);
+      }
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+    g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+    g.setIndex(idx);
+    const P = this.palette;
+    const mat = new ShaderMaterial({
+      transparent: true, depthWrite: false, side: DoubleSide,
+      uniforms: { uTime: G.uTime, uNoise: G.uNoise, uSky: G.uSky, uSunCol: G.uSunCol, uA: { value: new Color(P.water) }, uB: { value: new Color(P.waterDeep) } },
+      vertexShader: 'varying vec2 vU; varying float vY; void main() { vU = uv; vY = position.y; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.); }',
+      fragmentShader: /* glsl */ `
+        varying vec2 vU; varying float vY; uniform sampler2D uNoise; uniform float uTime; uniform vec3 uSky, uSunCol, uA, uB;
+        void main() {
+          float t = sqrt(vU.y);
+          vec4 a = texture2D(uNoise, vec2(vU.x * .55, t * .5 - uTime * .33)), b = texture2D(uNoise, vec2(vU.x * 1.4 + .3, t * .9 - uTime * .5));
+          float streak = smoothstep(.42, .78, a.r * .6 + b.r * .5), lip = smoothstep(.0, .3, vU.y);
+          vec3 c = mix(uB, uA, .45 + .4 * a.r) * (uSky * .6 + uSunCol * .35);
+          c = mix(c, uSky * .95 + uSunCol * .5, streak * (.25 + .6 * lip));
+          float edge = smoothstep(0., .1, vU.x + (a.b - .5) * .12) * smoothstep(1., .9, vU.x + (b.b - .5) * .12);
+          float alpha = edge * smoothstep(.0, .06, vU.y) * mix(.92, .0, smoothstep(.45, 1., vU.y + (b.r - .5) * .3));
+          if (alpha < .02) discard;
+          gl_FragColor = vec4(c, alpha);
+        }`,
+    });
+    const m = new Mesh(g, mat);
+    m.name = 'falls';
+    m.renderOrder = 2;
+    m.frustumCulled = false;
     return m;
   }
 

@@ -35,7 +35,8 @@ export type PropKind =
   | 'house' | 'shop' | 'stall' | 'gate' | 'well' | 'cart' | 'fence' | 'scarecrow' | 'haystack' | 'shrinelet'
   | 'bridge' | 'boat' | 'jetty' | 'pagoda' | 'willow' | 'statue' | 'ruin' | 'arch' | 'tent' | 'jar'
   | 'temple' | 'banner' | 'steps' | 'bell' | 'ice' | 'stupa' | 'terrace' | 'bamboo' | 'pine' | 'plum' | 'maple' | 'rock'
-  | 'poplar' | 'lotus' | 'drumstand' | 'firework' | 'clayman' | 'wall' | 'tower';
+  | 'poplar' | 'lotus' | 'drumstand' | 'firework' | 'clayman' | 'wall' | 'tower'
+  | 'ding' | 'sedan' | 'beacon' | 'strand' | 'lock' | 'snowman' | 'camel';
 
 export interface Prop {
   k: PropKind;
@@ -54,17 +55,23 @@ export interface Water {
   /** Half width (river) or radius (pond). */
   w: number;
   pond?: boolean;
+  /** Ends at the cliff without pouring over it. */
+  still?: boolean;
 }
 
 export interface Scenery {
   seed: number;
   water?: Water[];
   hills?: { x: number; y: number; r: number; h: number }[];
+  /** Dug-out rectangles: centre, half width, half height, depth. */
+  pits?: { x: number; y: number; w: number; h: number; deep: number }[];
   props?: Prop[];
   /** Trees and rocks spread by hand-set density, 1 is normal. */
   wild?: number;
   /** Paved rather than earth road. */
   paved?: boolean;
+  /** Squares and footpaths with the same surface as the road, `w` to each side. Nobody walks there. */
+  pave?: { pts: Pt[]; w: number }[];
   /** Falling things: petals, leaves, snow, sand. */
   air?: 'petals' | 'leaves' | 'snow' | 'sand' | 'fireflies' | 'none';
 }

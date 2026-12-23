@@ -23,8 +23,8 @@ export const gallery = async (stage: Stage, q: URLSearchParams): Promise<void> =
     list = [...Object.entries(m.TOWER_MODELS).flatMap(([n, l]) => l.map((t, i) => [`${n}${i + 1}`, wrap(t)] as [string, Model])), ...Object.entries(m.MASTERY_MODELS).map(([n, t]) => [n, wrap(t)] as [string, Model])];
   }
   if (which === 'props') {
-    const kinds: PropKind[] = ['house', 'shop', 'stall', 'gate', 'arch', 'pagoda', 'temple', 'bell', 'stupa', 'statue', 'ruin', 'tent', 'tower', 'wall', 'clayman', 'boat', 'jetty', 'lotus', 'banner', 'steps', 'ice', 'jar', 'drumstand', 'firework', 'plum', 'maple', 'willow', 'poplar', 'pine', 'bamboo', 'rock', 'well'];
-    list = kinds.map((n) => [n, { build: (k: Kit) => void buildProp(k, n, 1, () => {}), size: 1, tall: 2, foot: 1, pose: () => {} }]);
+    const kinds: PropKind[] = ['house', 'shop', 'stall', 'gate', 'arch', 'pagoda', 'temple', 'bell', 'stupa', 'statue', 'ruin', 'tent', 'tower', 'wall', 'clayman', 'boat', 'jetty', 'lotus', 'banner', 'steps', 'ice', 'jar', 'drumstand', 'firework', 'plum', 'maple', 'willow', 'poplar', 'pine', 'bamboo', 'rock', 'well', 'ding', 'sedan', 'beacon', 'strand', 'lock', 'snowman', 'camel'];
+    list = kinds.map((n) => [n, { build: (k: Kit) => void buildProp(k, n, 1, 'village', () => {}), size: 1, tall: 2, foot: 1, pose: () => {} }]);
   }
   const only = q.get('only')?.split(',');
   if (only) list = list.filter(([n]) => only.includes(n));

@@ -1,6 +1,7 @@
 import { hash } from '../../core/math.ts';
-import type { PropKind } from '../../data/types.ts';
+import type { Biome, PropKind } from '../../data/types.ts';
 import type { Kit, V3 } from '../kit.ts';
+import { extra } from './extra.ts';
 import { far } from './far.ts';
 
 const WOOD = '#7a4a2e', WOOD_D = '#54301f', PLASTER = '#f0e4cf', TILE = '#46586e', TILE_R = '#6b7f92', RED = '#c8352a', GOLD = '#e8b34a', STONE = '#a9a092', STONE_D = '#857d74', GLOW = '#ffb648';
@@ -274,28 +275,34 @@ const shrinelet = (k: Kit): void => {
   for (const s of [-0.04, 0, 0.04]) k.cyl(0.008, 0.008, 0.2, '#d9382a', { at: [s, 0.42, 0.36], seg: 4, emit: 0.4 });
 };
 
+/** Top and side of a stone in each land. */
+export const ROCK: Record<Biome, readonly [string, string]> = { village: ['#a9ae88', '#aaa192'], river: ['#a3a883', '#a59b8c'], desert: ['#e2b688', '#c08a5e'], snow: ['#f0f5ff', '#949cb2'] };
+
 export type PoolFn = (pts: [number, number][], y: number) => void;
 
 /** Everything that stands still. Returns how much ground it shades. */
-export const buildProp = (k: Kit, kind: PropKind, v: number, pool: PoolFn): number => {
+export const buildProp = (k: Kit, kind: PropKind, v: number, biome: Biome, pool: PoolFn): number => {
   switch (kind) {
     case 'house': house(k, v % 3); return 2.7;
     case 'gate': gate(k); return 1.4;
     case 'terrace': terrace(k, v, pool); return 0;
     case 'bamboo': bamboo(k, v); return 1.7;
-    case 'pine': pine(k, v); return 1.2;
+    case 'pine': pine(k, v % 10 + (biome === 'snow' ? 10 : 0)); return 1.2;
     case 'plum': blossom(k, v, '#5a4038', '#d9708f', '#ffafc2', '#fff0f1'); return 1.5;
     case 'maple': blossom(k, v, '#64463a', '#a83a1c', '#e8702a', '#ffb84e', 0.12); return 1.5;
     case 'willow': willow(k, v); return 1.6;
     case 'poplar': poplar(k, v); return 1.3;
-    case 'rock': rock(k, v, '#a3a883', '#a59b8c'); return 0.9;
+    case 'rock': rock(k, v, ...ROCK[biome]); return 0.9;
     case 'well': well(k); return 1.1;
     case 'haystack': haystack(k); return 1.1;
     case 'cart': cart(k); return 1;
     case 'fence': fence(k); return 0;
     case 'scarecrow': scarecrow(k); return 0.6;
     case 'shrinelet': shrinelet(k); return 0.9;
-    default: return far(k, kind, v);
+    default: {
+      const r = extra(k, kind, v);
+      return r >= 0 ? r : far(k, kind, v);
+    }
   }
 };
 

@@ -135,7 +135,7 @@ const FRAG_COLOR = /* glsl */ `
   vec4 gr = an.y > 0.6 ? texture2D(uNoise, q.xz) : an.x > an.z ? texture2D(uNoise, q.zy) : texture2D(uNoise, q.xy);
   diffuseColor.rgb *= 0.9 + 0.2 * gr.b;
   #ifdef SNOWY
-    float cover = smoothstep(0.45, 0.8, vWN.y + (gr.r - 0.5) * 0.5) * uSnow;
+    float cover = smoothstep(0.7, 0.98, vWN.y + (gr.r * .65 + gr.b * .35 - 0.5) * 1.15) * .94 * uSnow * (1. - smoothstep(.1, .4, vEmit));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.91, 1.), cover);
   #endif
 }

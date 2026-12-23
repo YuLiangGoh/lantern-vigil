@@ -7,7 +7,7 @@ import { earcut, Kit } from './kit.ts';
 import { Land, WATER_Y } from './land.ts';
 import { lit, litDepth } from './materials.ts';
 import { bridge } from './models/far.ts';
-import { broad, buildProp, bush, pine, poplar, rock, willow } from './models/props.ts';
+import { broad, buildProp, bush, pine, poplar, ROCK, rock, willow } from './models/props.ts';
 import type { Quality } from './stage.ts';
 
 const Y = new Vector3(0, 1, 0);
@@ -37,6 +37,7 @@ export class World {
     this.land = new Land(level);
     this.group.add(this.land.group);
     const snowy = level.biome === 'snow';
+    G.uSnow.value = snowy ? 1 : 0;
     const still = lit({ snowy });
     const depth = litDepth();
     this.mats.push(still, depth);
@@ -47,11 +48,11 @@ export class World {
     for (const p of level.plots) taken.push([p[0], p[1], 1.7]);
     for (const p of level.posts) taken.push([p[0], p[1], 0.7]);
     (level.scenery.props ?? []).forEach((p, i) => {
-      const y = p.k === 'boat' || p.k === 'lotus' || p.k === 'jetty' ? WATER_Y : this.land.heightAt(p.x, p.y), s = p.s ?? 1;
+      const y = p.k === 'boat' || p.k === 'lotus' || p.k === 'jetty' ? WATER_Y : p.k === 'lock' ? 0 : this.land.heightAt(p.x, p.y), s = p.s ?? 1;
       const at = { at: [p.x, y, p.y] as const, rot: [0, -(p.r ?? 0), 0] as const, s };
       let shade = 0;
       kit.group(at, () => {
-        shade = buildProp(kit, p.k, p.v ?? i, (pts, py) => pools.push({ pts, y: py, m: new Matrix4().compose(new Vector3(p.x, y, p.y), new Quaternion().setFromAxisAngle(Y, -(p.r ?? 0)), new Vector3(s, s, s)) }));
+        shade = buildProp(kit, p.k, p.v ?? i, level.biome, (pts, py) => pools.push({ pts, y: py, m: new Matrix4().compose(new Vector3(p.x, y, p.y), new Quaternion().setFromAxisAngle(Y, -(p.r ?? 0)), new Vector3(s, s, s)) }));
       });
       for (const [lx, lz, lr, lp] of LAMPS[p.k] ?? []) {
         const c = Math.cos(p.r ?? 0), n = Math.sin(p.r ?? 0);
@@ -70,7 +71,7 @@ export class World {
       kit.group({ at: [b.x, 0, b.z], rot: [0, -b.r, 0] }, () => bridge(kit, b.len, b.rise, level.biome === 'river' ? 'stone' : level.biome === 'desert' ? 'brick' : 'wood'));
       taken.push([b.x, b.z, b.len * 0.5 + 0.4]);
     }
-    this.scatter(rng, taken, still, depth);
+    this.scatter(rng, taken, still, depth, snowy);
     const mesh = new Mesh(kit.build(), still);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.customDepthMaterial = depth;
@@ -84,7 +85,7 @@ export class World {
   }
 
   /** Groves with bushes at their feet and a stone or two, and open meadow between them. Never in front of the road. */
-  private scatter(rng: Rng, taken: [number, number, number][], mat: Material, depth: Material): void {
+  private scatter(rng: Rng, taken: [number, number, number][], mat: Material, depth: Material, snowy: boolean): void {
     const { land, level } = this, biome = level.biome, W = WILD[biome];
     const spots = new Map<string, { x: number; z: number; y: number; s: number; r: number }[]>();
     const put = (kind: string, x: number, z: number, s: number): boolean => {
@@ -144,9 +145,10 @@ export class World {
       const x = rng.range(-22, 22), z = rng.range(-14, 14);
       if (centers.some(([a, b]) => dist(a, b, x, z) < 3)) continue;
       const s = rng.range(0.7, 1.05), r = rng.next() < W.rock / (W.rock + W.bush);
-      if (put(r ? 'rock' : 'bush', x, z, s)) {
+      const kinds = snowy ? (['rock', 'rock'] as const) : r ? (['rock', 'bush'] as const) : (['bush', 'rock'] as const);
+      if (put(kinds[0], x, z, s)) {
         got++;
-        if (rng.chance(0.45)) put(r ? 'bush' : 'rock', x + rng.range(-0.9, 0.9), z + rng.range(0.3, 0.8), s * 0.75);
+        if (rng.chance(0.45)) put(kinds[1], x + rng.range(-0.9, 0.9), z + rng.range(0.3, 0.8), s * 0.75);
       }
     }
     const m = new Matrix4(), q = new Quaternion(), tint = new Color();
@@ -159,7 +161,7 @@ export class World {
       else if (kind === 'bush') {
         const [a, b, c] = biome === 'desert' ? ['#8a7a42', '#b3a257', '#dccb82'] : biome === 'river' ? ['#2f6350', '#5a9468', '#98c684'] : ['#3a6b40', '#6a9c50', '#aacb72'];
         bush(k, v, a!, b!, c!, biome === 'desert' ? undefined : ['#ff8f9f', '#fff4d8', '#f2603c'][v]);
-      } else rock(k, v, biome === 'desert' ? '#e2b688' : biome === 'snow' ? '#f0f5ff' : '#a9ae88', biome === 'desert' ? '#c08a5e' : biome === 'snow' ? '#949cb2' : '#aaa192');
+      } else rock(k, v, ...ROCK[biome]);
       const inst = new InstancedMesh(k.build(), mat, list.length);
       list.forEach((p, i) => {
         m.compose(new Vector3(p.x, p.y - 0.05, p.z), q.setFromAxisAngle(Y, p.r), new Vector3(p.s, p.s * (0.92 + 0.16 * hash(i, 3)), p.s));
@@ -417,8 +419,9 @@ export class World {
 const LAMPS: Partial<Record<PropKind, readonly (readonly [number, number, number, number])[]>> = {
   house: [[0, 1.7, 2.9, 0.75]], shop: [[0, 1.6, 3, 0.9]], stall: [[0, 0.8, 2.3, 0.9]], gate: [[0, 0, 3.8, 1.0]], shrinelet: [[0, 0.7, 1.5, 0.6]], temple: [[0, 2.4, 3.8, 0.9]], pagoda: [[0, 1.2, 2.8, 0.7]],
   boat: [[0, 0, 2.2, 0.7]], tent: [[0, 1.2, 2.2, 0.8]], stupa: [[0, 1, 1.8, 0.4]], drumstand: [[0, 0.6, 1.6, 0.5]], firework: [[0, 0.3, 1.2, 0.4]], bell: [[0, 0.6, 1.6, 0.4]],
+  ding: [[0, 0.4, 4.2, 1.2]], sedan: [[0, 0.6, 1.8, 0.7]], beacon: [[0, 0.8, 6.5, 1.3]], strand: [[0, 0.3, 2.6, 0.8]], lock: [[0.5, 2.6, 1.7, 0.6], [0.5, -2.6, 1.7, 0.6]], snowman: [[0.8, 0.2, 1.3, 0.6]], tower: [[0, 0.8, 2.4, 0.6]], arch: [[0, 0.4, 2.6, 0.7]],
 };
 /** Rough footprint of each prop, to keep trees out of it. */
 const FOOT: Partial<Record<PropKind, number>> = {
-  house: 2.4, shop: 2.3, stall: 1.5, gate: 2.2, terrace: 5.2, temple: 4, pagoda: 2.4, bridge: 2, bamboo: 1.7, pine: 1, plum: 1.3, maple: 1.3, willow: 1.6, tent: 1.6, ruin: 2, statue: 1.3, wall: 2.2, tower: 1.8, fence: 0.8, stupa: 1.8,
+  house: 2.4, shop: 2.3, stall: 1.5, gate: 2.2, terrace: 5.2, temple: 4, pagoda: 2.4, bridge: 2, bamboo: 1.7, pine: 1, plum: 1.3, maple: 1.3, willow: 1.6, tent: 1.6, ruin: 2, statue: 1.3, wall: 2.2, tower: 1.8, fence: 0.8, stupa: 1.8, ding: 2.8, sedan: 1.5, beacon: 3.4, strand: 2, lock: 3, snowman: 0.7, camel: 1.3, arch: 3,
 };

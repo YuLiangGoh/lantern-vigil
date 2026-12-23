@@ -130,7 +130,7 @@ export class Portraits {
       turn = 0.36;
       pitch = 0.36;
     } else if (kind === 'prop') {
-      build = (k) => void buildProp(k, id as PropKind, 1, () => {});
+      build = (k) => void buildProp(k, id as PropKind, 1, 'village', () => {});
       turn = 0.4;
       pitch = 0.36;
     } else if (id === 'lion') build = danceHead;
