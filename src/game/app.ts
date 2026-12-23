@@ -1,6 +1,6 @@
 import type { SongId } from '../audio/score.ts';
 import { Sound } from '../audio/sound.ts';
-import { setLang } from '../core/i18n.ts';
+import { setLang, tr, tx } from '../core/i18n.ts';
 import { damp } from '../core/math.ts';
 import { ENEMIES } from '../data/enemies.ts';
 import { dailyOf, today } from '../data/daily.ts';
@@ -10,6 +10,7 @@ import { BRANCHES, type Mods } from '../data/perks.ts';
 import { TOWERS } from '../data/towers.ts';
 import type { EnemyId, HeroId, LevelDef, PowerId, TowerId } from '../data/types.ts';
 import { Portraits } from '../render/portraits.ts';
+import { doorstep, vista } from '../render/shots.ts';
 import { type Quality, Stage } from '../render/stage.ts';
 import { Sim } from '../sim/sim.ts';
 import type { Mode, State } from '../sim/types.ts';
@@ -26,7 +27,10 @@ interface Start {
   level: LevelDef;
   mode: Mode;
   state?: State;
+  /** Come in over the hills instead of starting at once. */
+  film?: boolean;
 }
+const still = matchMedia('(prefers-reduced-motion: reduce)'), shape = (): number => innerWidth / innerHeight;
 
 const guess = (): Quality => {
   const mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 8, touch = matchMedia('(pointer: coarse)').matches;
@@ -54,6 +58,8 @@ export class App implements HudHost, InputHost, MenuHost {
   private day = '';
   private busy = false;
   private place: 'title' | 'map' | 'night' = 'title';
+  /** Something is shown that takes no orders. Calling this moves on. */
+  private film: (() => void) | null = null;
 
   constructor(view: HTMLCanvasElement, ui: HTMLElement) {
     this.ui = ui;
@@ -78,6 +84,16 @@ export class App implements HudHost, InputHost, MenuHost {
     // Any press anywhere may be the first one.
     for (const k of ['pointerup', 'click', 'keydown', 'touchend']) document.addEventListener(k, () => this.sound.wake(), { capture: true, passive: true });
     addEventListener('pagehide', () => this.away());
+    const hurry = (): void => {
+      if (!this.busy && !this.menus.open) this.film?.();
+    };
+    document.addEventListener('pointerdown', hurry, { capture: true, passive: true });
+    document.addEventListener('keydown', (e) => {
+      if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) hurry();
+    }, { capture: true, passive: true });
+    addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') this.stage.rig.tilt = { x: (e.clientX / innerWidth) * 2 - 1, y: (e.clientY / innerHeight) * 2 - 1 };
+    }, { passive: true });
     this.tune();
     this.resize();
   }
@@ -85,6 +101,7 @@ export class App implements HudHost, InputHost, MenuHost {
   resize(): void {
     this.stage.resize(innerWidth, innerHeight);
     this.night?.resize();
+    if (this.place === 'title' && this.night) this.stage.rig.stay(vista(shape()));
   }
 
   // Unlocks -----------------------------------------------------------------
@@ -124,6 +141,7 @@ export class App implements HudHost, InputHost, MenuHost {
     this.ui.prepend(this.hud.root);
     n.listeners.push(this.hud, this.keeper, this.sound);
     n.onOver = () => this.over();
+    n.last = o.mode === 'vigil' && level === LEVELS.at(-1);
     this.place = 'night';
     const rig = this.stage.rig;
     rig.idle = 0;
@@ -133,6 +151,26 @@ export class App implements HudHost, InputHost, MenuHost {
     this.gray = 0;
     this.crow = -1;
     if (o.state) n.paused = true;
+    else if (o.film && !still.matches) this.arrive(n);
+  }
+  /** Over the hills and down to the village, with the name of the night in the sky. */
+  private arrive(n: Night): void {
+    const hud = this.hud!, rig = this.stage.rig, mode = n.s.mode, i = n.level.num;
+    const top = mode === 'daily' ? tr('Daily Vigil', '每日守夜') : mode === 'trial' ? tr('Ember Trial', '余烬试炼') : mode === 'endless' ? tr('Endless Night', '无尽长夜') : tr(`Night ${i}`, `第${'一二三四五六七八九十'[Math.min(i, 10) - 1]!}${i > 10 ? '一二'[i - 11]! : ''}夜`);
+    const card = h('div', { class: 'nightcard' }, h('span', null, top), h('b', null, tx(n.level.name)));
+    hud.root.classList.add('gone');
+    this.ui.append(card);
+    const fade = (): void => flag(card, 'off', true), id = setTimeout(fade, 2700);
+    rig.fly(rig.battle(), 2.9, vista(shape()), false, () => {
+      this.film = null;
+      hud.root.classList.remove('gone');
+      setTimeout(() => card.remove(), 900);
+    }, 2.1);
+    this.film = () => {
+      clearTimeout(id);
+      fade();
+      rig.skip();
+    };
   }
   /** A battle nobody plays, behind the title: a village that has everything, and a night that never ends. */
   private show(level: LevelDef): void {
@@ -159,17 +197,20 @@ export class App implements HudHost, InputHost, MenuHost {
     sim.ev.length = 0;
     const n = new Night(this.stage, level, sim, this.quality);
     this.night = n;
+    n.view.plain = true;
+    n.view.wishes = 54;
     const rig = this.stage.rig;
     rig.reset();
-    rig.focus(3, 0, 1.22);
     rig.snap();
-    rig.release(0);
+    rig.stay(vista(shape()));
     rig.idle = 1;
     this.gray = 0;
     this.crow = -1;
   }
   /** Take the current battle off the screen. */
   private drop(): void {
+    this.film = null;
+    this.ui.querySelectorAll('.nightcard, .skip').forEach((e) => e.remove());
     this.hud?.dispose();
     this.night?.dispose();
     this.hud = null;
@@ -180,17 +221,54 @@ export class App implements HudHost, InputHost, MenuHost {
     if (!n || !this.hud) return;
     this.store.d.resume = null;
     this.hud.root.classList.add('gone');
-    const o = this.keeper.close(n, this.day);
-    if (n.s.over === 'won') {
-      // Sunrise, the rooster, and a slow look at the gate that held.
-      this.crow = 0;
-      const [x, z] = n.sim.level.roads[0]!.at(-2)!, rig = this.stage.rig, shot = rig.battle();
-      const look = shot.look.clone().set(Math.max(-15, Math.min(15, x)), 0.8, Math.max(-7, Math.min(7, z))), pos = shot.pos.clone().sub(shot.look).multiplyScalar(0.42).add(look);
-      rig.fly({ pos, look, fov: 26 }, 3.6, undefined, true);
-    }
+    const o = this.keeper.close(n, this.day), tell = (): void => this.tell(n, o);
+    if (n.s.over === 'lost') setTimeout(() => {
+      if (this.night === n) tell();
+    }, 1500);
+    else if (n.last) this.fireworks(n, () => this.sunrise(n, tell));
+    else this.sunrise(n, tell);
+  }
+  /** Let the player look for a while. A press moves on, but not the last hasty one of the battle. */
+  private watch(n: Night, ms: number, then: () => void): void {
+    const t0 = performance.now();
+    const go = (): void => {
+      clearTimeout(id);
+      if (this.night !== n) return;
+      this.film = null;
+      then();
+    }, id = setTimeout(go, ms);
+    this.film = () => {
+      if (performance.now() - t0 > 900) go();
+    };
+  }
+  /** Sunrise, the rooster, firecrackers, and a slow look at the door that held. */
+  private sunrise(n: Night, then: () => void): void {
+    this.crow = 0;
+    n.hold = null;
+    if (n.last) this.sound.crow(0.5);
+    this.stage.rig.fly(doorstep(n.sim.paths[0]!, n.world.perch, shape()), 3.4, undefined, true);
     setTimeout(() => {
-      if (this.night === n) this.tell(n, o);
-    }, n.s.over === 'won' ? 4300 : 1500);
+      if (this.night !== n) return;
+      n.view.cheer();
+      this.sound.crackers();
+    }, 1700);
+    this.watch(n, 5200, then);
+  }
+  /** The story is over: a sky full of fireworks, some of which can write. */
+  private fireworks(n: Night, then: () => void): void {
+    const skip = h('button', { class: 'btn plain skip', type: 'button' }, tr('Skip', '跳过'));
+    n.hold = n.s.sun > 0 ? 4.9 : 4.15;
+    this.stage.rig.fly(vista(shape()), 3.4, undefined, true);
+    setTimeout(() => {
+      if (this.night !== n || n.hold === null) return;
+      n.view.celebrate((k, x) => this.sound.firework(k, x));
+      this.ui.append(skip);
+    }, 1700);
+    this.watch(n, 18500, () => {
+      skip.remove();
+      if (n.view.party) n.view.party.over = true;
+      then();
+    });
   }
   private tell(n: Night, o: Outcome): void {
     const i = LEVELS.indexOf(n.level), next = n.s.mode === 'vigil' && o.won ? (LEVELS[i + 1] ?? null) : null;
@@ -232,7 +310,7 @@ export class App implements HudHost, InputHost, MenuHost {
     void this.through(() => {
       this.menus.clear();
       this.day = today();
-      this.begin({ level, mode });
+      this.begin({ level, mode, film: true });
     });
   }
   resume(): void {
@@ -281,7 +359,7 @@ export class App implements HudHost, InputHost, MenuHost {
   // HudHost and InputHost ---------------------------------------------------
 
   play(): { night: Night; hud: Hud } | null {
-    return this.night && this.hud && !this.night.s.over && !this.menus.open && !this.busy ? { night: this.night, hud: this.hud } : null;
+    return this.night && this.hud && !this.night.s.over && !this.menus.open && !this.busy && !this.film ? { night: this.night, hud: this.hud } : null;
   }
   wake(): void {
     this.sound.wake();
@@ -291,7 +369,7 @@ export class App implements HudHost, InputHost, MenuHost {
   }
   /** Escape, or the menu button. */
   menu(): void {
-    if (this.busy || this.menus.back()) return;
+    if (this.busy || this.film || this.menus.back()) return;
     const n = this.night;
     if (!n || !this.hud) {
       if (this.place === 'map') this.toTitle();
@@ -379,7 +457,8 @@ export class App implements HudHost, InputHost, MenuHost {
     if (this.place !== 'night' || !n) snd.mood('village', this.place === 'map' ? 0.5 : 1, 1, this.place === 'title' && n ? n.level.biome : null);
     else {
       const s = n.s, song = (['village', 'river', 'desert', 'snow'] as SongId[])[n.level.region]!, boss = s.enemies.find((e) => ENEMIES[e.k].boss && !e.made), duck = n.paused && !s.over ? 0.45 : 1;
-      if (s.over) snd.mood(s.over === 'won' ? 'dawn' : 'lost', 1.4, 1, n.level.biome);
+      if (n.hold !== null) snd.mood('village', 3, 1, n.level.biome);
+      else if (s.over) snd.mood(s.over === 'won' ? 'dawn' : 'lost', 1.4, 1, n.level.biome);
       else if (boss) snd.mood('boss', 1.2 + 1.6 * (1 - boss.hp / boss.max), duck, n.level.biome);
       else snd.mood(song, s.wave === 0 ? 0.5 : [1, 1, 1.3, 1.7, 2, 2.2][s.watch]! + (s.enemies.length > 16 ? 0.5 : 0), duck, n.level.biome);
     }

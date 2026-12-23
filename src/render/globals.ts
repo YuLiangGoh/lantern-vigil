@@ -23,6 +23,8 @@ export const G = {
   uCloudB: { value: new Color(1, 0.9, 0.85) },
   /** Keeps figures readable in the dark. */
   uPop: { value: 0 },
+  /** How clearly figures show through a roof or a tree. Only a battle needs that. */
+  uVeil: { value: 1 },
   uSunDir: { value: new Vector3(0.4, 0.8, 0.3) },
   uSunCol: { value: new Color(1, 0.9, 0.7) },
   uSky: { value: new Color(0.5, 0.6, 0.9) },

@@ -1,4 +1,5 @@
 import { Color, DirectionalLight, HemisphereLight, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three';
+import { damp } from '../core/math.ts';
 import type { Biome } from '../data/types.ts';
 import { CameraRig } from './camera.ts';
 import { G } from './globals.ts';
@@ -104,6 +105,10 @@ export class Stage {
     this.renderer.setClearColor(this.tmp.copy(l.mist), 1);
   }
 
+  /** Seconds since the picture started, also while a battle is paused. */
+  get time(): number {
+    return G.uTime.value;
+  }
   /** How strongly lamps show at this hour. */
   get lamp(): number {
     return this.look.lamp;
@@ -131,6 +136,7 @@ export class Stage {
   render(dt: number): void {
     G.uTime.value += dt;
     this.rig.update(dt);
+    G.uVeil.value = damp(G.uVeil.value, this.rig.flying ? 0 : 1, 4, dt);
     this.bend(dt);
     this.setLight();
     this.renderer.info.reset();

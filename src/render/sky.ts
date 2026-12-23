@@ -69,7 +69,7 @@ export class Sky {
       g.setAttribute('up', new BufferAttribute(new Float32Array(up), 1));
       g.setIndex(idx);
       const m = new ShaderMaterial({
-        side: 2, transparent: true, depthWrite: false, depthTest: false,
+        side: 2, transparent: true, depthWrite: false,
         uniforms: { uCol: { value: new Color() }, uMist: G.uMist, uNoise: G.uNoise, uBase: { value: l.y }, uH: { value: l.h } },
         vertexShader: 'attribute float up; varying float vU; varying vec3 vP; void main() { vU = up; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
         fragmentShader: /* glsl */ `

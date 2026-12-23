@@ -49,6 +49,10 @@ export class Night {
   bot: Bot | null = null;
   /** Let the picture run although the battle is over. */
   after = 0;
+  /** Keep this hour for a while, whatever the rules say. */
+  hold: number | null = null;
+  /** The last night of the story ends with fireworks before the sun comes up. */
+  last = false;
   onOver: (() => void) | null = null;
   private told = false;
 
@@ -97,7 +101,7 @@ export class Night {
       this.aiming = null;
       this.onOver?.();
     }
-    this.hour = damp(this.hour, sim.hour(), sim.s.over === 'won' ? 1.5 : 1.1, over ? real : dt);
+    this.hour = damp(this.hour, this.hold ?? sim.hour(), sim.s.over === 'won' ? 1.5 : 1.1, over ? real : dt);
     stage.hour = this.hour;
     const run = dt > 0 ? dt : over || this.grace > 0 ? real : 0;
     this.point();

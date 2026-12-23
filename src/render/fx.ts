@@ -403,7 +403,7 @@ export interface Puff {
   to?: [number, number, number];
 }
 
-const MAXP = 2600;
+const MAXP = 6000;
 
 /** Sparks, smoke, paper scraps, coins and brush characters. */
 export class Fx {

@@ -14,6 +14,7 @@ import { HERO_MODELS, MAN_MODELS } from './models/folk.ts';
 import { type Act, type Model, still } from './models/kin.ts';
 import { banner, danceBody, danceHead, dragonBody, dragonHead, ghostGate, lionHead, plot, post, rooster, SHOTS } from './models/things.ts';
 import { MASTERY_MODELS, TOWER_MODELS, type TowerModel } from './models/towers.ts';
+import { Party } from './party.ts';
 import type { Quality, Stage } from './stage.ts';
 import type { World } from './world.ts';
 
@@ -124,6 +125,12 @@ export class View {
   lane = -1;
   /** A spot to point at, set again every frame. */
   beacon: readonly [number, number] | null = null;
+  /** Sky lanterns rising from the village, on the title and at the very end. None left the ground before `wishFrom`. */
+  wishes = 0;
+  wishFrom = -Infinity;
+  /** No health bars and no empty plots: for the title. */
+  plain = false;
+  party: Party | null = null;
   /** 0..1, the rooster on the gate at dawn. */
   crow = -1;
   /** Real time since the last frame, for things that move while the battle is paused. */
@@ -191,6 +198,8 @@ export class View {
     for (const l of s.lions) this.drawLion(l);
     this.drawFallen(dt);
     this.drawSpirits(dt);
+    if (this.wishes > 0) this.drawWishes();
+    this.party?.update(real);
     stage.moon = damp(stage.moon, s.moon > 0 ? 1 : 0, s.moon > 0 ? 3.2 : 1.5, dt);
     this.drawMoon();
     this.drawLights();
@@ -199,7 +208,8 @@ export class View {
     for (const [id, f] of this.frames) if (f.seen !== this.n) this.frames.delete(id);
     marks.update(dt);
     beams.update(dt);
-    this.fx.update(dt);
+    this.fx.update(this.party ? real : dt);
+    if (this.plain) bars.begin();
     cast.end();
     marks.end();
     beams.end();
@@ -261,11 +271,32 @@ export class View {
   }
   private memo = new Map<string, [number, number, number, RGB]>();
 
+  /** Fireworks from now on. `ear` hears every one of them. */
+  celebrate(ear: (k: 'rise' | 'burst' | 'word', x: number) => void): void {
+    this.party = new Party(this.fx, this.stage.rig, (x, z, r, c, p, life) => this.flare(x, z, r, c, p, life), ear);
+    this.wishes = 200;
+    this.wishFrom = this.stage.time;
+  }
+  /** Strings of firecrackers and red paper left and right of a gate. */
+  cheer(): void {
+    const [x, , z] = this.world.perch, c = this.stage.rig.cam.position, l = Math.hypot(c.x - x, c.z - z) || 1, dx = (c.x - x) / l, dz = (c.z - z) / l;
+    const { fx } = this, R = Math.random, list = [rgb('#e8322a'), rgb('#d8242a'), rgb('#ffcb52'), rgb('#ff8a3a')];
+    for (const q of [-1, 1]) for (let i = 0; i < 16; i++) {
+      const px = x + dz * q * 2.3 + (R() - 0.5) * 0.8, pz = z - dx * q * 2.3 + (R() - 0.5) * 0.8, y = this.ground(px, pz) + 0.3 + (i / 16) * 2.6, wait = 0.5 + i * 0.13 + R() * 0.05;
+      fx.add({ x: px, y, z: pz, s: 0.4, s1: 1.1, life: 0.13, wait, r: 4, g: 2.3, b: 0.8, add: 1, f: F.burst, rot: R() * 6 });
+      fx.add({ x: px, y, z: pz, vy: 0.9, s: 0.25, s1: 0.9, life: 1.1, wait, r: 0.86, g: 0.8, b: 0.76, a: 0.4, f: F.smoke });
+      fx.many(9, (_r, j) => {
+        const a = R() * 6.283, v = 1.5 + R() * 3, c = list[j % 4]!;
+        return { x: px, y, z: pz, vx: Math.cos(a) * v, vy: 1 + R() * 4, vz: Math.sin(a) * v, grav: 5, drag: 1.3, s: 0.06 + R() * 0.05, life: 3.4 + R() * 2, wait, r: c[0], g: c[1], b: c[2], f: F.paper, rot: R() * 6, spin: (R() - 0.5) * 16, floor: this.ground(px, pz) + 0.04 };
+      });
+    }
+  }
+
   private drawPlots(): void {
     const { sim, pose, stage } = this, s = sim.s, pc = this.crowd('plot', plot, 40), on = this.crowd('post1', post(true), 40), off = this.crowd('post0', post(false), 40);
     const used = new Set(s.towers.map((t) => t.plot));
     sim.level.plots.forEach(([x, z], i) => {
-      if (used.has(i)) return;
+      if (used.has(i) || this.plain) return;
       const y = this.ground(x, z), h = this.hotPlot === i ? 1 : 0;
       pose.reset();
       if (this.ghost?.plot === i) return;
@@ -771,6 +802,19 @@ export class View {
     }
   }
 
+  /** Paper lanterns that people let go, each at its own pace, until the mountains hide them. */
+  private drawWishes(): void {
+    const c = this.crowd('wish', SHOTS.sky, 220), pose = this.pose, t = this.stage.time;
+    for (let i = 0; i < Math.min(220, this.wishes); i++) {
+      const life = 46 + hash(i, 1) * 30, u = (t / life + hash(i, 2)) % 1, near = hash(i, 3), y = -2 + u * (20 + hash(i, 4) * 14);
+      if (t - u * life < this.wishFrom) continue;
+      const x = (hash(i, 5) - 0.5) * (44 + near * 40) + Math.sin(t * 0.12 + i) * 1.6 + u * 5, z = -6 - near * 48 + Math.cos(t * 0.1 + i * 2) * 1.2;
+      pose.reset();
+      c.add(pose, x, y, z, i + t * 0.1, Math.sin(t * 0.7 + i) * 0.06, Math.cos(t * 0.6 + i * 2) * 0.06, (1.5 + near * 0.7) * Math.min(1, u * 14, (1 - u) * 5), 1, 0, 0, i);
+      if (near < 0.25 && y < 7) this.stage.lights.add(x, z, 3.4, 1.2, 0.62, 0.24, 0.4 * clamp01(u * 9));
+    }
+  }
+
   /** A golden lion's head, four times the size of a man, that opens its mouth and fades. */
   private drawSpirits(dt: number): void {
     this.spirits = this.spirits.filter((q) => (q.t += dt) < q.life);
@@ -808,15 +852,15 @@ export class View {
   }
 
   private drawRooster(): void {
-    const g = this.sim.level.scenery.props?.find((p) => p.k === 'gate'), pose = this.pose, t = this.clock;
-    const x = g?.x ?? 0, z = g?.y ?? 0, call = Math.sin(clamp01(this.crow) * Math.PI);
+    const [x, y, z] = this.world.perch, { x: cx, z: cz } = this.stage.rig.cam.position, pose = this.pose, t = this.clock, call = Math.sin(clamp01(this.crow) * Math.PI);
     pose.reset();
     pose.rx[1] = -call * 0.55;
     pose.y[1] = call * 0.06;
     pose.rz[2] = call * 0.9 + Math.sin(t * 20) * 0.2 * call;
     pose.rz[3] = -pose.rz[2]!;
     pose.rx[0] = -call * 0.2;
-    this.crowd('rooster', rooster, 2).add(pose, x, this.ground(x, z) + 5.15, z, 0.35, 0, 0, 1.3, 1, 0, 0, 0);
+    // Seen a little from the side, which is a rooster's best side.
+    this.crowd('rooster', rooster, 2).add(pose, x, y, z, Math.atan2(cx - x, cz - z) + 1, 0, 0, 1.45, 1, 0, 0, 0);
   }
 
   // Events ------------------------------------------------------------------

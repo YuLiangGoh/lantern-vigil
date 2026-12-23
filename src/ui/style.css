@@ -372,6 +372,14 @@ kbd { position: absolute; font: .82em/1.35 var(--fd); min-width: 1.35em; text-al
 @media (prefers-reduced-motion: reduce) { .ult.ready, .gong.first .disc, .gong.soon .disc, .next .call.first, .cutin .rays, .cutin .who, .cutin .txt { animation: none !important; } }
 
 /* The two red doors between one place and the next */
+.nightcard { position: absolute; left: 0; right: 0; top: 15%; z-index: 5; pointer-events: none; display: grid; justify-items: center; gap: .15em; text-align: center; animation: cardin 1.1s .75s both; transition: opacity .7s; }
+.nightcard.off { opacity: 0; }
+.nightcard span { font: 1.7em/1.2 var(--fd); color: #ffd98c; text-shadow: 0 .06em .5em #0a0e28, 0 0 .2em #0a0e28; letter-spacing: .06em; }
+.nightcard b { font: 400 5.2em/1.05 var(--fd); color: #fff0cc; text-shadow: 0 .04em 0 #7a3018, 0 .06em .4em #0a0e28; }
+:lang(zh) .nightcard span { font-family: var(--ft); }
+:lang(zh) .nightcard b { font-family: var(--fb); }
+@keyframes cardin { from { opacity: 0; transform: translateY(.8em); letter-spacing: .08em; } }
+#ui .btn.skip { position: absolute; right: calc(1.4em + var(--sr)); bottom: calc(1.4em + var(--sb)); z-index: 5; animation: fadein .8s 1.2s both; }
 .doors { position: absolute; inset: 0; z-index: 90; overflow: hidden; pointer-events: auto; }
 .doors.open { pointer-events: none; }
 .doors .leaf { position: absolute; top: 0; bottom: 0; width: 50.2%; background: radial-gradient(circle at 50% 50%, #ffd98a 0 .32em, #9c6a24 .34em .52em, transparent .56em) 0 0/4.4em 4.4em, linear-gradient(#b6291f, #7e1a18); box-shadow: 0 0 3em rgba(0, 0, 0, .6); transition: transform .6s cubic-bezier(.6, 0, .3, 1); }
@@ -381,4 +389,4 @@ kbd { position: absolute; font: .82em/1.35 var(--fd); min-width: 1.35em; text-al
 .doors.open .r { transform: translateX(104%); }
 .doors .leaf i { position: absolute; top: 50%; left: 50%; width: 11em; height: 11em; margin: -5.5em; rotate: 45deg; background: linear-gradient(135deg, #e2442f, #b22a20); box-shadow: 0 0 0 .3em #f2c25c, 0 0 0 .55em #a82420, 0 .5em 1.5em rgba(0, 0, 0, .5); display: grid; place-items: center; font-style: normal; }
 .doors .leaf b { rotate: -45deg; font: 7em/1 var(--fb); color: #ffd98a; }
-@media (max-aspect-ratio: 92/100) { .doors .leaf i { scale: .72; } }
+@media (max-aspect-ratio: 92/100) { .doors .leaf i { scale: .72; } .nightcard b { font-size: 4em; } }

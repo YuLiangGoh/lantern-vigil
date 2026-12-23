@@ -269,8 +269,25 @@ export class Sound implements Listener {
       case 'herolv': this.hit('levelup', 0.45, { pan }); break;
       case 'herodown': this.hit('sad', 0.55, { pan }); break;
       case 'heroback': this.hit('happy', 0.45, { pan }); break;
-      case 'end': if (e.k === 'won' && n.s.sun <= 0) this.hit('crow', 0.6, { at: 0.9, wet: 0.5 }); break;
+      case 'end': if (e.k === 'won' && n.s.sun <= 0 && !n.last) this.crow(0.9); break;
       default:
+    }
+  }
+
+  crow(at = 0): void {
+    this.hit('crow', 0.6, { at, wet: 0.5 });
+  }
+  /** Strings of firecrackers at the gate. */
+  crackers(): void {
+    for (let i = 0; i < 26; i++) this.hit((['pop0', 'pop1', 'pop2', 'pop3', 'pop4'] as const)[i % 5]!, 0.22 + Math.random() * 0.2, { at: 0.02 + i * 0.075 + Math.random() * 0.05, pan: i % 2 ? 0.3 : -0.3, spread: 0.3, wet: 0.25 });
+  }
+  /** Fireworks: a whistle on the way up, the bang a moment after the light. */
+  firework(k: 'rise' | 'burst' | 'word', x: number): void {
+    const pan = clamp(x / 34, -0.75, 0.75);
+    if (k === 'rise') this.hit('rocket', 0.15, { pan, gap: 0.1, spread: 0.4, wet: 0.4 });
+    else {
+      this.hit(k === 'word' ? 'blast2' : 'blast1', k === 'word' ? 0.4 : 0.3, { pan, at: 0.13, spread: 0.3, wet: 0.7 });
+      for (let i = 0; i < (k === 'word' ? 9 : 4); i++) this.hit((['pop0', 'pop1', 'pop2', 'pop3', 'pop4'] as const)[i % 5]!, 0.09, { pan, at: 0.7 + i * 0.07 + Math.random() * 0.06, spread: 0.5, wet: 0.5 });
     }
   }
 

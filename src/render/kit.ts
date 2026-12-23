@@ -57,6 +57,19 @@ export class Kit {
   get triangles(): number {
     return this.idx.length / 3;
   }
+  /** Height of the topmost surface over a point, among the triangles made since `from`. */
+  topAt(x: number, z: number, from = 0): number {
+    const { pos: p, idx } = this;
+    let top = -Infinity;
+    for (let i = from * 3; i < idx.length; i += 3) {
+      const a = idx[i]! * 3, b = idx[i + 1]! * 3, c = idx[i + 2]! * 3;
+      const x0 = p[a]! - x, z0 = p[a + 2]! - z, x1 = p[b]! - x, z1 = p[b + 2]! - z, x2 = p[c]! - x, z2 = p[c + 2]! - z;
+      const u = x1 * z2 - x2 * z1, v = x2 * z0 - x0 * z2, w = x0 * z1 - x1 * z0, sum = u + v + w;
+      if (Math.abs(sum) < 1e-9 || u * sum < 0 || v * sum < 0 || w * sum < 0) continue;
+      top = Math.max(top, (p[a + 1]! * u + p[b + 1]! * v + p[c + 1]! * w) / sum);
+    }
+    return top;
+  }
 
   private static matrix(o: Opt, out: Matrix4): Matrix4 {
     const at = o.at ?? [0, 0, 0], r = o.rot ?? [0, 0, 0];

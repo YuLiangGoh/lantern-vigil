@@ -31,8 +31,10 @@ export class CameraRig {
   private h = 1;
   /** Screen shake can be turned off in the settings. */
   shakeScale = 1;
-  /** Slow drift for menus. */
+  /** Slow drift for menus, and how far the pointer is from the middle (-1..1), which moves the picture a little. */
   idle = 0;
+  tilt = { x: 0, y: 0 };
+  private tilted = { x: 0, y: 0 };
 
   resize(w: number, h: number): void {
     this.w = w;
@@ -149,9 +151,9 @@ export class CameraRig {
     const dir = new Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion);
     return { pos: this.cam.position.clone(), look: this.cam.position.clone().addScaledVector(dir, this.cam.position.y / Math.max(0.12, -dir.y)), fov: this.cam.fov };
   }
-  /** Fly to a shot. With `stay`, the camera remains there until `release`. */
-  fly(to: Shot, dur: number, from?: Shot, stay = false, done?: () => void): void {
-    this.play = { from: from ?? this.current(), to, t: 0, dur, done };
+  /** Fly to a shot after `wait` seconds. With `stay`, the camera remains there until `release`. */
+  fly(to: Shot, dur: number, from?: Shot, stay = false, done?: () => void, wait = 0): void {
+    this.play = { from: from ?? this.current(), to, t: -wait, dur, done };
     this.hold = stay ? to : null;
   }
   release(dur = 1.2): void {
@@ -162,9 +164,14 @@ export class CameraRig {
   get flying(): boolean {
     return this.play !== null || this.hold !== null;
   }
+  /** Stay here from now on. */
+  stay(at: Shot): void {
+    this.hold = at;
+    this.play = null;
+  }
+  /** Get to the end of the present flight quickly. */
   skip(): void {
-    if (!this.play) return;
-    this.play.t = this.play.dur;
+    if (this.play) this.play = { ...this.play, from: this.current(), t: 0, dur: 0.45 };
   }
 
   update(dt: number): void {
@@ -186,8 +193,10 @@ export class CameraRig {
     }
     this.cam.position.copy(shot.pos);
     if (this.idle > 0) {
-      this.cam.position.x += Math.sin(this.time * 0.11) * 2.2 * this.idle;
-      this.cam.position.y += Math.sin(this.time * 0.083 + 1) * 0.9 * this.idle;
+      this.tilted.x = damp(this.tilted.x, this.tilt.x, 2.5, dt);
+      this.tilted.y = damp(this.tilted.y, this.tilt.y, 2.5, dt);
+      this.cam.position.x += (Math.sin(this.time * 0.11) * 2.2 + this.tilted.x * 1.8) * this.idle;
+      this.cam.position.y += (Math.sin(this.time * 0.083 + 1) * 0.9 - this.tilted.y * 0.9) * this.idle;
     }
     if (this.trauma > 0) {
       const a = this.trauma * this.trauma * 0.55 * this.shakeScale, t = this.time * 34;

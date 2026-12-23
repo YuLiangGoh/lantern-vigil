@@ -202,7 +202,7 @@ export const litDepth = (o: Style = {}): Material => {
 /** Figures behind a roof or a tree, as a soft glow through it. Drawn after the scenery and before the figures. */
 export const veiled = (bones: { value: unknown }, color: readonly [number, number, number]): ShaderMaterial =>
   new ShaderMaterial({
-    uniforms: { uBones: bones as never, uTime: G.uTime, uWind: G.uWind, uColor: { value: new Color(...color) } },
+    uniforms: { uBones: bones as never, uTime: G.uTime, uWind: G.uWind, uVeil: G.uVeil, uColor: { value: new Color(...color) } },
     defines: { PARTS: 1 },
     depthFunc: GreaterDepth,
     depthWrite: false,
@@ -223,8 +223,9 @@ void main() {
 varying vec3 vWP;
 varying vec4 vInst;
 uniform vec3 uColor;
+uniform float uVeil;
 void main() {
-  if (vWP.y < .16 || vInst.y > .3) discard;
-  gl_FragColor = vec4(uColor * (.85 + .15 * sin((gl_FragCoord.x + gl_FragCoord.y) * .9)), 1.);
+  if (vWP.y < .16 || vInst.y > .3 || uVeil < .02) discard;
+  gl_FragColor = vec4(uColor * uVeil * (.85 + .15 * sin((gl_FragCoord.x + gl_FragCoord.y) * .9)), 1.);
 }`,
   });

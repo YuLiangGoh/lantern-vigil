@@ -1,7 +1,8 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, Points, Quaternion, ShaderMaterial, Vector3, type Material } from 'three';
-import { dist, fbm, hash, lerp, noise2, smooth } from '../core/math.ts';
+import { clamp, dist, fbm, hash, lerp, noise2, smooth } from '../core/math.ts';
 import { Rng } from '../core/rng.ts';
 import type { Biome, LevelDef, PropKind } from '../data/types.ts';
+import { buildPath, spotAt } from '../sim/path.ts';
 import { G } from './globals.ts';
 import { earcut, Kit } from './kit.ts';
 import { Land, WATER_Y } from './land.ts';
@@ -21,6 +22,21 @@ const WILD: Record<Biome, { trees: [string, number][]; bush: number; rock: numbe
 };
 const TALL = new Set(['pine', 'broad', 'willow', 'poplar']);
 
+/** Where a rooster would stand: the building nearest to the end of the road. */
+const PERCH = new Set<PropKind>(['gate', 'arch', 'temple', 'beacon', 'ding', 'house', 'statue']);
+const perchOf = (level: LevelDef): number => {
+  const p = buildPath(level.roads[0]!), at = spotAt(p, Math.max(0, p.len - 1), 0, { x: 0, y: 0, dx: 1, dy: 0 });
+  let best = -1, near = Infinity;
+  (level.scenery.props ?? []).forEach((q, i) => {
+    const d = dist(q.x, q.y, clamp(at.x, -18, 18), clamp(at.y, -10, 10));
+    if (PERCH.has(q.k) && d < near) {
+      near = d;
+      best = i;
+    }
+  });
+  return best;
+};
+
 /** Builds and owns everything about a level that doesn't change during the battle. */
 export class World {
   readonly group = new Group();
@@ -30,6 +46,8 @@ export class World {
   readonly level: LevelDef;
   /** Lamps of the scenery: x, z, radius, strength. They only look nice; the rules don't count them. */
   readonly lamps: [number, number, number, number][] = [];
+  /** The rooftop where the rooster crows at dawn. */
+  perch: readonly [number, number, number] = [0, 3, 0];
 
   constructor(level: LevelDef, quality: Quality) {
     this.level = level;
@@ -43,7 +61,7 @@ export class World {
     this.mats.push(still, depth);
 
     const kit = new Kit(), pools: { pts: [number, number][]; y: number; m: Matrix4 }[] = [];
-    const rng = new Rng(level.scenery.seed * 7919);
+    const rng = new Rng(level.scenery.seed * 7919), roost = perchOf(level);
     const taken: [number, number, number][] = [];
     for (const p of level.plots) taken.push([p[0], p[1], 1.7]);
     for (const p of level.posts) taken.push([p[0], p[1], 0.7]);
@@ -51,9 +69,11 @@ export class World {
       const y = p.k === 'boat' || p.k === 'lotus' || p.k === 'jetty' ? WATER_Y : p.k === 'lock' ? 0 : this.land.heightAt(p.x, p.y), s = p.s ?? 1;
       const at = { at: [p.x, y, p.y] as const, rot: [0, -(p.r ?? 0), 0] as const, s };
       let shade = 0;
+      const from = kit.triangles;
       kit.group(at, () => {
         shade = buildProp(kit, p.k, p.v ?? i, level.biome, (pts, py) => pools.push({ pts, y: py, m: new Matrix4().compose(new Vector3(p.x, y, p.y), new Quaternion().setFromAxisAngle(Y, -(p.r ?? 0)), new Vector3(s, s, s)) }));
       });
+      if (i === roost) this.perch = [p.x, Math.max(1, kit.topAt(p.x, p.y, from)), p.y];
       for (const [lx, lz, lr, lp] of LAMPS[p.k] ?? []) {
         const c = Math.cos(p.r ?? 0), n = Math.sin(p.r ?? 0);
         this.lamps.push([p.x + (lx * c - lz * n) * s, p.y + (lx * n + lz * c) * s, lr * s, lp]);
