@@ -14,6 +14,7 @@ export const castPower = (S: Sim, k: PowerId, x: number, y: number): boolean => 
   const p = POWERS[k], road = S.nearest(x, y);
   if (k === 'militia' && road.away > 1.6) return false;
   s.cds[k] = p.cd * m.powerCd;
+  s.tally.casts++;
   S.emit({ e: 'power', k, x, y, r: p.r });
   if (k === 'rain') {
     const n = 12 + m.rainMore, z = S.zone('rain', x, y, p.r, n * 0.17 + 0.1, 38 * m.rainDmg * grow, BY.power);

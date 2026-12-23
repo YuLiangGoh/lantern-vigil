@@ -11,7 +11,7 @@ export const rice: LevelDef = {
     '一年将尽。入夜之后，山里有东西开始往下走，而灯村就在这条路的尽头。',
   ],
   tip: ['Light the posts by the road. Enemies in the light take more damage.', '点亮路边的灯柱，站在光里的敌人会受到更多伤害。'],
-  pin: [0.07, 0.62],
+  pin: [0.074, 0.727],
   roads: [
     [
       [-26, -4.6], [-20, -5.4], [-14.5, -5.6], [-10, -3.2], [-9.2, 1.2], [-6.2, 5], [-1.2, 5.6],

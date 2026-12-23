@@ -219,6 +219,8 @@ export interface Tally {
   menLost: number;
   sealed: number;
   rainBest: number;
+  /** Powers used. */
+  casts: number;
   sunburnt: number;
   /** Damage by towers already sold. */
   sold: number;

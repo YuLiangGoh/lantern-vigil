@@ -48,7 +48,7 @@ export class Sim {
   /** The exact discs that count as light this tick. */
   lights: Glow[] = [];
   /** Copies taken as each wave started. */
-  history: { wave: number; t: number; json: string }[] = [];
+  history: { wave: number; t: number; lives: number; gold: number; json: string }[] = [];
   readonly spot: Spot = { x: 0, y: 0, dx: 1, dy: 0 };
   /** Tests and the bot don't need rewinding. */
   keep = true;
@@ -76,7 +76,7 @@ export class Sim {
       enemies: [], men: [], hero: null, towers: [], shots: [], zones: [], lions: [],
       posts: level.posts.map(([x, y]) => ({ x, y, lit: mods.startLit > 0, re: 0, used: mods.startLit > 0 })),
       cds: { rain: 0, militia: 0, dance: 0 }, moon: 0, feast: 0,
-      tally: { kills: 0, leaks: 0, hero: 0, powers: 0, men: 0, light: 0, earned: 0, early: 0, posts: 0, built: 0, leakedBy: {}, killed: {}, menLost: 0, sealed: 0, rainBest: 0, sunburnt: 0, sold: 0 },
+      tally: { kills: 0, leaks: 0, hero: 0, powers: 0, men: 0, light: 0, earned: 0, early: 0, posts: 0, built: 0, leakedBy: {}, killed: {}, menLost: 0, sealed: 0, rainBest: 0, casts: 0, sunburnt: 0, sold: 0 },
       rewinds: 0,
     };
     const s = this.s;
@@ -176,6 +176,10 @@ export class Sim {
     for (const m of this.fighters()) if (m.light > 0 && m.st !== 'down') L.push({ x: m.x, y: m.y, r: m.light * k, k: 'man', id: m.id });
     for (const z of s.zones) if (z.k === 'glow' || z.k === 'fire' || z.k === 'swords') L.push({ x: z.x, y: z.y, r: z.r, k: 'zone', id: z.id });
     for (const l of s.lions) L.push({ x: l.x, y: l.y, r: l.k === 'dragon' ? 3 : 2.2, k: 'beast', id: l.id });
+  }
+  /** Work out the light again after an order given between two steps. */
+  refresh(): void {
+    this.relight();
   }
   snuff(i: number, why: string): void {
     const p = this.s.posts[i]!;
@@ -507,7 +511,7 @@ export class Sim {
 
   save(): void {
     if (!this.keep) return;
-    this.history.push({ wave: this.s.wave, t: this.s.t, json: JSON.stringify(this.s) });
+    this.history.push({ wave: this.s.wave, t: this.s.t, lives: this.s.lives, gold: this.s.gold, json: JSON.stringify(this.s) });
     if (this.history.length > 40) this.history.splice(1, 1);
   }
   /** Return to a kept moment. Later ones are forgotten. */

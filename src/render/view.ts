@@ -118,8 +118,16 @@ export class View {
   hotPost = -1;
   /** The tower whose rally flag shows. */
   flagOf = 0;
+  /** A tower that isn't there yet, shown on its plot. */
+  ghost: { k: Tower['k']; lv: number; m: Tower['m']; plot: number } | null = null;
+  /** Road lit up while choosing where the lion runs, -1 for none. */
+  lane = -1;
+  /** A spot to point at, set again every frame. */
+  beacon: readonly [number, number] | null = null;
   /** 0..1, the rooster on the gate at dawn. */
   crow = -1;
+  /** Real time since the last frame, for things that move while the battle is paused. */
+  private real = 0;
 
   constructor(stage: Stage, world: World, sim: Sim, quality: Quality) {
     this.stage = stage;
@@ -153,9 +161,10 @@ export class View {
   // One frame ---------------------------------------------------------------
 
   /** `dt` is battle time (0 when paused), `alpha` how far we are between two steps. */
-  frame(dt: number, alpha: number): void {
+  frame(dt: number, alpha: number, real = dt): void {
     const { stage, sim, cast, marks, beams, bars } = this, s = sim.s;
     this.n++;
+    this.real = real;
     this.a = alpha;
     this.dt = dt;
     this.clock += dt;
@@ -172,6 +181,7 @@ export class View {
     if (s.hero) this.drawMan(s.hero);
     for (const b of s.shots) this.drawShot(b);
     this.drawZones();
+    this.drawPreview();
     for (const l of s.lions) this.drawLion(l);
     this.drawFallen(dt);
     this.drawLights();
@@ -249,6 +259,7 @@ export class View {
       if (used.has(i)) return;
       const y = this.ground(x, z), h = this.hotPlot === i ? 1 : 0;
       pose.reset();
+      if (this.ghost?.plot === i) return;
       pose.ry[1] = Math.sin(this.clock * 0.8 + i) * 0.06;
       pose.y[1] = h * 0.1;
       pc.add(pose, x, y, z, 0, 0, 0, 1 + h * 0.05, 1, 0, 0, 0, 1, 0.86, 0.5, h * 0.22);
@@ -475,7 +486,7 @@ export class View {
     f.seen = this.n;
     if (f.key && f.key !== key) f.grow = 0;
     f.key = key;
-    f.grow = Math.min(1, f.grow + dt * 2.6);
+    f.grow = Math.min(1, f.grow + Math.max(dt, this.real) * 2.6);
     if (t.off <= 0) {
       f.t += dt;
       f.since += dt;
@@ -522,6 +533,31 @@ export class View {
     if (this.flagOf === t.id && t.k === 'guard') {
       pose.reset();
       this.crowd('banner', banner, 4).add(pose, t.rx, this.ground(t.rx, t.ry), t.ry, 0, 0, 0, 1.05, 1, 0, 0, 0);
+    }
+  }
+
+  /** The building someone is thinking about, and the road a lion would take. */
+  private drawPreview(): void {
+    const g = this.ghost, pose = this.pose, t = performance.now() / 1000;
+    if (g) {
+      const [x, z] = this.sim.level.plots[g.plot]!, { key, m } = View.modelOf(g);
+      pose.reset();
+      m.pose(pose, { t, aim: 0.4, since: 9, heat: 0, beat: 0, id: 1 });
+      this.crowd(key, m.build, 24).add(pose, x, this.ground(x, z), z, 0, 0, 0, 1, 1, 0.2 + 0.05 * Math.sin(t * 5), 0, 1, 1.1, 0.95, 0.6, 0.24);
+    }
+    if (this.lane >= 0) {
+      const p = this.sim.paths[this.lane]!, sp = { x: 0, y: 0, dx: 1, dy: 0 };
+      for (let i = 0; i < 9; i++) {
+        spotAt(p, p.len - 1.5 - ((i + (t * 1.6) % 1) * 2.4), 0, sp);
+        this.marks.put(K.aim, sp.x, this.ground(sp.x, sp.y), sp.y, 0.7, [1.6, 0.8, 0.3], 0.7 * (1 - i / 10), 0.6, t);
+      }
+    }
+    this.lane = -1;
+    if (this.beacon) {
+      const [x, z] = this.beacon, y = this.ground(x, z), p = (t * 0.8) % 1;
+      this.marks.put(K.wave, x, y, z, 1 + p * 1.4, [2.2, 1.5, 0.5], (1 - p) * 0.9, 0.8);
+      this.marks.put(K.aim, x, y, z, 1.35, [2, 1.4, 0.5], 0.8, 0.7, t * 0.8);
+      this.beacon = null;
     }
   }
 
