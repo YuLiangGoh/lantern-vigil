@@ -1,10 +1,11 @@
 import type { Lang } from '../core/i18n.ts';
 import type { Difficulty } from '../data/perks.ts';
+import { LEVELS } from '../data/levels/index.ts';
 import { BRANCHES } from '../data/perks.ts';
 import type { EnemyId, HeroId } from '../data/types.ts';
 import type { Mode, State } from '../sim/types.ts';
 
-const KEY = 'lantern-vigil:v1';
+const KEY = 'lantern-vigil:v1', NOTE = 'lantern-vigil:note';
 
 export interface Settings {
   lang: Lang;
@@ -84,7 +85,7 @@ const mend = (raw: unknown): SaveData => {
   for (const k of ['feats', 'daily'] as const) if (r[k] && typeof r[k] === 'object') (d[k] as object) = r[k] as object;
   if (typeof r.hero === 'string') d.hero = r.hero;
   if (r.diff === 'easy' || r.diff === 'hard') d.diff = r.diff;
-  if (r.resume && typeof r.resume === 'object' && r.resume.state) d.resume = r.resume;
+  if (r.resume && typeof r.resume === 'object' && r.resume.state?.v === 1 && LEVELS.some((l) => l.id === r.resume!.level)) d.resume = r.resume;
   return d;
 };
 
@@ -115,6 +116,21 @@ export class Store {
       localStorage.setItem(KEY, JSON.stringify(this.d));
     } catch {
       this.works = false;
+    }
+  }
+  /** A word for the next time this tab loads the page. `find` reads it once. */
+  leave(word: string): void {
+    try {
+      sessionStorage.setItem(NOTE, word);
+    } catch { /* Then the game starts as usual. */ }
+  }
+  find(): string | null {
+    try {
+      const word = sessionStorage.getItem(NOTE);
+      sessionStorage.removeItem(NOTE);
+      return word;
+    } catch {
+      return null;
     }
   }
   mark(id: string): Mark {

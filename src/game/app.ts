@@ -84,12 +84,7 @@ export class App implements HudHost, InputHost, MenuHost {
     this.quality = s.quality === 'auto' ? guess(s.weak) : s.quality;
     paintFrames();
     this.stage = new Stage(view, this.quality);
-    this.stage.speed.weak = () => {
-      const now = this.store.d.settings;
-      if (now.quality !== 'auto' || this.quality === 'low') return;
-      now.weak++;
-      this.store.save();
-    };
+    this.stage.speed.weak = () => this.easier();
     this.pics = new Portraits(this.stage.renderer);
     this.menus = new Menus(this);
     this.keeper.onFeat = (f) => {
@@ -100,12 +95,19 @@ export class App implements HudHost, InputHost, MenuHost {
     ui.append(this.menus.root, this.doors);
     listen(view, this);
     addEventListener('resize', () => this.resize());
-    // The graphics chip was taken away: keep the battle, and begin again when it is back.
+    // The graphics chip was taken away: keep the battle, and go on from there when it is back.
+    let shaky = false;
     view.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
+      // So soon after the start, with someone looking: the picture is too much for this chip.
+      shaky = !document.hidden && performance.now() < 30_000;
+      if (shaky) this.easier();
       this.away();
     });
-    view.addEventListener('webglcontextrestored', () => location.reload());
+    view.addEventListener('webglcontextrestored', () => {
+      if (this.hud && !shaky) this.store.leave('back');
+      location.reload();
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.away();
       this.sound.sleep(document.hidden);
@@ -324,6 +326,13 @@ export class App implements HudHost, InputHost, MenuHost {
     });
   }
 
+  /** This device can't keep up, so "Auto" begins one step lower from the next visit on. */
+  private easier(): void {
+    const s = this.store.d.settings;
+    if (s.quality !== 'auto' || this.quality === 'low') return;
+    s.weak++;
+    this.store.save();
+  }
   /** The tab or the app went to the background. */
   private away(): void {
     this.keep();
@@ -347,13 +356,27 @@ export class App implements HudHost, InputHost, MenuHost {
     });
   }
   resume(): void {
-    const r = this.store.d.resume;
-    if (!r) return;
-    void this.through(() => {
-      this.menus.clear();
-      this.day = r.day ?? today();
-      this.begin({ level: levelById(r.level), mode: r.mode, state: JSON.parse(JSON.stringify(r.state)) as State });
-    });
+    if (this.store.d.resume) void this.through(() => this.reenter());
+  }
+  /** Back into the night that was kept. */
+  private reenter(): void {
+    const r = this.store.d.resume!;
+    this.menus.clear();
+    this.day = r.day ?? today();
+    this.begin({ level: levelById(r.level), mode: r.mode, state: JSON.parse(JSON.stringify(r.state)) as State });
+    // One picture right away shows whether the game still knows everything in it.
+    this.frame(1 / 60);
+  }
+  /** A night that can't be opened, for example one kept by an older version, must not leave anyone behind closed doors. */
+  private safely(f: () => void): void {
+    try {
+      f();
+    } catch (e) {
+      console.error(e);
+      this.store.d.resume = null;
+      this.store.save();
+      this.home();
+    }
   }
   toMap(focus?: string, fresh = false): void {
     void this.through(() => {
@@ -439,7 +462,7 @@ export class App implements HudHost, InputHost, MenuHost {
     this.busy = true;
     flag(this.doors, 'open', false);
     await new Promise((r) => setTimeout(r, 640));
-    then();
+    this.safely(then);
     // Let the first frames build their shaders before anyone sees them.
     for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
     await new Promise((r) => setTimeout(r, 160));
@@ -515,7 +538,8 @@ export class App implements HudHost, InputHost, MenuHost {
     } else if (q?.get('map')) {
       this.place = 'map';
       this.menus.map();
-    } else this.home();
+    } else if (this.store.find() === 'back' && this.store.d.resume) this.safely(() => this.reenter());
+    else this.home();
     this.run();
     setTimeout(() => flag(this.doors, 'open', true), 350);
   }
