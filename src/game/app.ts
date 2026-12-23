@@ -7,10 +7,10 @@ import { dailyOf, today } from '../data/daily.ts';
 import { HERO_IDS, HEROES, POWER_IDS, POWERS } from '../data/heroes.ts';
 import { levelById, LEVELS } from '../data/levels/index.ts';
 import { BRANCHES, type Mods } from '../data/perks.ts';
-import type { EnemyId, HeroId, LevelDef, PowerId } from '../data/types.ts';
+import { TOWERS } from '../data/towers.ts';
+import type { EnemyId, HeroId, LevelDef, PowerId, TowerId } from '../data/types.ts';
 import { Portraits } from '../render/portraits.ts';
 import { type Quality, Stage } from '../render/stage.ts';
-import { Bot, STYLES } from '../sim/bot.ts';
 import { Sim } from '../sim/sim.ts';
 import type { Mode, State } from '../sim/types.ts';
 import { flag, h } from '../ui/dom.ts';
@@ -134,23 +134,30 @@ export class App implements HudHost, InputHost, MenuHost {
     this.crow = -1;
     if (o.state) n.paused = true;
   }
-  /** A battle nobody plays, behind the title. */
-  private show(level: LevelDef, at = 34): void {
+  /** A battle nobody plays, behind the title: a village that has everything, and a night that never ends. */
+  private show(level: LevelDef): void {
     this.drop();
-    const sim = new Sim(level, { hero: 'mei', powers: ['rain', 'militia'], mods: (m) => { m.enemyHp *= 0.8; }, cap: 4 });
+    const hero = this.store.d.hero, sim = new Sim(level, { mode: 'endless', hero: this.heroes().includes(hero) ? hero : 'mei', powers: [], cap: 4, seed: 7, mods: (m) => {
+      m.startLit = 1;
+      // Enough of them live long enough to be seen.
+      m.enemyHp *= 3.4;
+    } });
     sim.keep = false;
-    sim.s.gold += 900;
-    const bot = new Bot(sim, STYLES.sharp!, 1);
-    for (let i = 0; i < at * 30 && !sim.s.over; i++) {
-      bot.step();
+    sim.s.gold = sim.s.lives = sim.s.maxLives = 1e6;
+    const kinds: TowerId[] = ['lantern', 'archer', 'shrine', 'cracker', 'guard'];
+    level.plots.forEach((_, plot) => {
+      const k = kinds[(plot * 2) % 5]!;
+      if (plot % 6 === 4 || !sim.apply({ c: 'build', plot, k })) return;
+      const { id } = sim.s.towers.at(-1)!;
+      for (let i = 0; i < 1 + (plot % 3); i++) sim.apply({ c: 'up', id });
+      if (plot % 3 === 2) sim.apply({ c: 'master', id, m: TOWERS[k].masteries[plot % 2]! });
+    });
+    for (let i = 0; i < 70 * 30; i++) {
+      if (i % 330 === 0) sim.apply({ c: 'call' });
       sim.step();
     }
     sim.ev.length = 0;
     const n = new Night(this.stage, level, sim, this.quality);
-    n.bot = bot;
-    n.onOver = () => setTimeout(() => {
-      if (this.night === n) this.show(level, 4);
-    }, 6000);
     this.night = n;
     const rig = this.stage.rig;
     rig.reset();
@@ -352,7 +359,7 @@ export class App implements HudHost, InputHost, MenuHost {
       this.gray = damp(this.gray, want, 6, dt);
       this.stage.post.grade.uGray.value = this.gray;
       this.stage.render(dt);
-      if (!n.bot && !n.paused && !n.s.over) {
+      if (this.hud && !n.paused && !n.s.over) {
         this.saveT += dt;
         if (this.saveT > 6) {
           this.saveT = 0;
@@ -380,8 +387,13 @@ export class App implements HudHost, InputHost, MenuHost {
   }
 
   async start(): Promise<void> {
-    // The first picture waits for the fonts, but not for ever.
-    await Promise.race([Promise.all(['Vigil Display', 'Vigil Text', 'Vigil Brush'].map((f) => document.fonts.load(`20px "${f}"`, 'Aa守'))), new Promise((r) => setTimeout(r, 2500))]).catch(() => undefined);
+    // The first picture waits for the fonts, but not for ever. Late ones are painted in when they come.
+    let late = false;
+    const fonts = Promise.all(['Vigil Display', 'Vigil Text', 'Vigil Brush'].map((f) => document.fonts.load(`20px "${f}"`, 'Aa守'))).then(() => {
+      if (late) this.night?.view.fx.redraw();
+    }).catch(() => undefined);
+    await Promise.race([fonts, new Promise((r) => setTimeout(r, 2500))]);
+    late = true;
     const q = import.meta.env.DEV ? new URLSearchParams(location.search) : null, id = q?.get('play');
     if (id) {
       this.day = today();

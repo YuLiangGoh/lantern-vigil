@@ -11,7 +11,7 @@ import { castUlt, makeHero, muster, orderHero, setRally, stepMen } from './men.t
 import { buildPath, nearestOn, type Path, type Spot, spotAt } from './path.ts';
 import { castPower, stepPowers } from './powers.ts';
 import type { Command, Enemy, Ev, Man, Mode, State, Tower, Zone } from './types.ts';
-import { makeWave, waveSpan } from './waves.ts';
+import { madeWaves, makeWave, waveSpan } from './waves.ts';
 import { statsOf, stepWorks } from './works.ts';
 
 export const DT = 1 / 30;
@@ -85,9 +85,7 @@ export class Sim {
       s.watches = [...level.watches];
     } else {
       // Waves made up from the seed. The endless night always knows three ahead.
-      const g = { rng: seed ^ 0x5bd1e995 };
-      const n = trial ? 6 : mode === 'daily' ? 12 : 3;
-      for (let i = 0; i < n; i++) s.waves.push(makeWave(g, level, trial ? i * 1.6 + 2 : i, trial ? 1.25 : 1, mode === 'endless'));
+      s.waves = madeWaves(level, mode, seed);
       s.watches = trial ? [1, 1, 1, 1, 2] : mode === 'daily' ? [2, 3, 3, 2, 2] : [];
     }
     if (s.heroId) {

@@ -218,9 +218,14 @@ export class Hud implements Listener {
     if (n.order({ c: 'call' })) this.host.tick('gong');
     else this.host.tick('no');
   }
-  private toggleBack(): void {
-    const on = !this.back.classList.contains('on');
-    if (on) this.fillBack();
+  /** Looking at the past stops the clock. Closing it without a choice puts things as they were. */
+  private wasPaused = false;
+  private toggleBack(on = !this.back.classList.contains('on')): void {
+    if (on === this.back.classList.contains('on')) return;
+    if (on) {
+      this.wasPaused = this.n.paused;
+      this.fillBack();
+    } else this.n.paused = this.wasPaused;
     flag(this.back, 'on', on);
     this.host.tick(on ? 'open' : 'close');
   }
@@ -250,7 +255,7 @@ export class Hud implements Listener {
   escape(): boolean {
     const { n } = this;
     if (this.back.classList.contains('on')) {
-      flag(this.back, 'on', false);
+      this.toggleBack(false);
       return true;
     }
     if (n.aiming || n.open || n.looking) {
@@ -263,7 +268,7 @@ export class Hud implements Listener {
 
   /** The map was pressed. `was`: a menu was open before. */
   pressed(ok: boolean, was: boolean): void {
-    if (this.back.classList.contains('on')) flag(this.back, 'on', false);
+    this.toggleBack(false);
     for (const g of this.gongs) flag(g.list, 'on', false);
     if (!ok) this.host.tick('no');
     else if (was && !this.n.open) this.host.tick('close');
@@ -473,6 +478,7 @@ export class Hud implements Listener {
       this.ringKey = key;
       this.buildRing();
       flag(this.ring, 'on', key !== '');
+      flag(this.root, 'ringed', key !== '');
       if (key) {
         kick(this.ring, 'pop');
         if (!had) this.host.tick('open');
@@ -612,6 +618,9 @@ export class Hud implements Listener {
       }
       x = clamp(x, m, W - m);
       y = clamp(y, m + 3.4 * e, H - m - 2 * e);
+      // Out of the corners where the hero and the next wave have their places.
+      if (x < 13 * e || (W < H && x < W * 0.5)) y = Math.min(y, H - 11.5 * e);
+      if (x > W - 14 * e) y = Math.min(y, H - (W < H ? 19 : 13) * e);
       css(g.el, 'transform', `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`);
       css(g.btn, '--p', first ? '1' : clamp(1 - s.nextT / s.nextOf, 0, 1).toFixed(3));
       flag(g.el, 'first', first);

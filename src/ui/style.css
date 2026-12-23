@@ -102,11 +102,11 @@
 .what b { display: block; font: 1.65em/1.1 var(--fd); color: #fff6de; }
 .what span { color: #ffd98c; font-size: .98em; }
 .dawning .what span { color: #ffb36b; font-family: var(--fd); font-size: 1.15em; }
-.boss { position: relative; display: none; width: 21em; margin: -.35em auto 0; }
-.boss.on { display: block; animation: drop .5s; }
-.boss span { font: 1.15em/1.1 var(--fd); color: #ffc9b0; text-shadow: 0 1px 3px #000; }
-.boss .bar { height: .85em; margin-top: .2em; border-radius: .5em; background: #2a0f16; box-shadow: 0 0 0 .12em #e0a94c, 0 .15em .5em rgba(0, 0, 0, .5); overflow: hidden; }
-.boss .bar i { display: block; height: 100%; background: linear-gradient(#ff8c5a, #d22f22 60%, #9c1c1c); transition: width .25s; }
+.dial .boss { position: relative; display: none; width: 21em; margin: -.35em auto 0; }
+.dial .boss.on { display: block; animation: drop .5s; }
+.dial .boss span { font: 1.15em/1.1 var(--fd); color: #ffc9b0; text-shadow: 0 1px 3px #000; }
+.dial .boss .bar { height: .85em; margin-top: .2em; border-radius: .5em; background: #2a0f16; box-shadow: 0 0 0 .12em #e0a94c, 0 .15em .5em rgba(0, 0, 0, .5); overflow: hidden; }
+.dial .boss .bar i { display: block; height: 100%; background: linear-gradient(#ff8c5a, #d22f22 60%, #9c1c1c); transition: width .25s; }
 @keyframes drop { from { opacity: 0; translate: 0 -.8em; } }
 
 .tools { right: calc(.8em + var(--sr)); top: calc(.85em + var(--st)); display: flex; gap: .7em; }
@@ -155,10 +155,10 @@ kbd { position: absolute; font: .82em/1.35 var(--fd); min-width: 1.35em; text-al
 .lamp-btn kbd { right: 0; top: .1em; }
 @media (hover: none) { kbd { display: none; } }
 
-.next { right: calc(.8em + var(--sr)); bottom: calc(.8em + var(--sb)); display: none; flex-direction: column; align-items: stretch; gap: .45em; padding: .55em .7em .7em; border-radius: 1em; background: linear-gradient(rgba(26, 34, 72, .8), rgba(16, 22, 50, .86)); box-shadow: 0 0 0 .09em rgba(201, 150, 63, .55), 0 .3em .8em rgba(4, 7, 24, .4); max-width: 24em; }
-.next.on { display: flex; }
-.next .top { display: flex; justify-content: space-between; gap: 1em; font-size: .98em; color: #ffd98c; }
-.next .top span + span { font-family: var(--fd); color: #fff; }
+.hud .next { right: calc(.8em + var(--sr)); bottom: calc(.8em + var(--sb)); display: none; flex-direction: column; align-items: stretch; gap: .45em; padding: .55em .7em .7em; border-radius: 1em; background: linear-gradient(rgba(26, 34, 72, .8), rgba(16, 22, 50, .86)); box-shadow: 0 0 0 .09em rgba(201, 150, 63, .55), 0 .3em .8em rgba(4, 7, 24, .4); max-width: 24em; }
+.hud .next.on { display: flex; }
+.hud .next .top { display: flex; justify-content: space-between; gap: 1em; font-size: .98em; color: #ffd98c; }
+.hud .next .top span + span { font-family: var(--fd); color: #fff; }
 .foes { display: flex; flex-wrap: wrap; gap: .3em; }
 #ui .chip { position: relative; width: 3.1em; height: 3.1em; min-width: 36px; min-height: 36px; border-radius: .7em; background: radial-gradient(circle at 50% 30%, #4a5796, #222b58 80%); box-shadow: inset 0 0 0 .07em rgba(255, 255, 255, .16); }
 #ui .chip:hover { filter: brightness(1.2); }
@@ -250,9 +250,10 @@ kbd { position: absolute; font: .82em/1.35 var(--fd); min-width: 1.35em; text-al
 .look .bar.ours i { background: linear-gradient(#a8e87a, #4fa83e); }
 .look .bar span { position: absolute; inset: 0; text-align: center; font-size: .82em; line-height: 1.35; text-shadow: 0 1px 2px #000; }
 
-.toasts { left: calc(.8em + var(--sl)); top: calc(5.4em + var(--st)); display: grid; gap: .5em; justify-items: start; }
-#ui .toast { display: flex; align-items: center; gap: .5em; border-width: .6em; animation: slide .45s cubic-bezier(.2, 1.2, .4, 1); transition: opacity .4s, translate .4s; }
-.toast .pic { width: 3.4em; height: 3.4em; margin: -.4em 0; }
+/* Beside the purse: the left edge belongs to the gongs. */
+.toasts { left: calc(14em + var(--sl)); top: calc(.7em + var(--st)); display: grid; gap: .4em; justify-items: start; max-width: max(15em, calc(50vw - 26em)); z-index: 3; }
+#ui .toast { color: var(--brown); display: flex; align-items: center; gap: .5em; border: .6em solid transparent; border-image: var(--f-paper) 24 fill / 1.1em stretch; animation: slide .45s cubic-bezier(.2, 1.2, .4, 1); transition: opacity .4s, translate .4s; }
+.toast .pic { width: 3em; height: 3em; margin: -.35em 0; }
 .toast > span { display: grid; line-height: 1.2; }
 .toast small { color: var(--red2); font-size: .85em; }
 .toast b { font: 1.25em/1.1 var(--fd); }
@@ -285,8 +286,9 @@ kbd { position: absolute; font: .82em/1.35 var(--fd); min-width: 1.35em; text-al
 .paused.on { display: block; }
 .paused b { display: block; font: 2.6em/1.1 var(--fd); }
 .paused span { color: #ffe2a8; }
+.paused.on ~ .shout { visibility: hidden; }
 
-.hint, .aimtip { left: 50%; bottom: calc(1em + var(--sb)); translate: -50% 0; display: none; align-items: center; gap: .7em; max-width: min(34em, 94vw); font-size: 1.05em; }
+.hint, .aimtip { left: 52%; bottom: calc(1em + var(--sb)); translate: -50% 0; display: none; align-items: center; gap: .7em; max-width: min(31em, 94vw); font-size: 1.05em; }
 .hint.on, .aimtip.on { display: flex; animation: drop .3s; }
 .hint .ic { width: 1.7em; height: 1.7em; color: var(--red); }
 #ui .hint .rb { color: var(--text); }
@@ -318,11 +320,12 @@ kbd { position: absolute; font: .82em/1.35 var(--fd); min-width: 1.35em; text-al
   .tools { display: grid; grid-template-columns: 1fr 1fr; gap: .55em; }
   .low { gap: .55em; right: .6em; left: .6em; justify-content: space-between; }
   .powers { gap: .25em; }
-  .next { bottom: calc(8.2em + var(--sb)); right: .6em; padding: .4em .5em .5em; max-width: 50vw; }
-  .next .top { font-size: .9em; }
+  .hud .next { bottom: calc(8.2em + var(--sb)); right: .6em; padding: .4em .5em .5em; max-width: 50vw; }
+  .hud .next .top { font-size: .9em; }
   #ui .next .call { font-size: 1em; }
-  .hint, .aimtip { bottom: auto; top: calc(10.4em + var(--st)); width: max-content; }
-  .toasts { top: calc(10.6em + var(--st)); }
+  .hint, .aimtip { left: 50%; bottom: auto; top: calc(10.4em + var(--st)); width: max-content; }
+  .toasts { left: 50%; translate: -50% 0; top: calc(10.6em + var(--st)); justify-items: center; max-width: 94vw; }
+  .ringed .hint, .ringed .toasts { display: none; }
   .look { bottom: calc(8.4em + var(--sb)); max-width: 94vw; }
   .shout b { font-size: 1.9em; }
   .shout i { font-size: 3em; }
@@ -330,6 +333,8 @@ kbd { position: absolute; font: .82em/1.35 var(--fd); min-width: 1.35em; text-al
   .rewind { top: calc(8em + var(--st)); }
   .card { width: 21em; max-width: 94vw; }
 }
+/* A phone on its side: the powers take up the left, so the middle is further right. */
+@media (max-height: 520px) and (min-aspect-ratio: 92/100) { .look, .hint, .aimtip { left: 58.8%; } .look { max-width: 25em; } }
 @media (prefers-reduced-motion: reduce) { .ult.ready, .gong.first .disc, .gong.soon .disc, .next .call.first { animation: none !important; } }
 
 /* The two red doors between one place and the next */

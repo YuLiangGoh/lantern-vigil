@@ -14,6 +14,7 @@ import type { Night } from '../game/night.ts';
 import type { Store } from '../game/save.ts';
 import type { PicKey, Portraits } from '../render/portraits.ts';
 import type { Mode } from '../sim/types.ts';
+import { visitors } from '../sim/waves.ts';
 import { flag, h, kick, put, say } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 import { BRANCH_MARKS, clockText, foeRows, num, PERK_MARKS, POWER_PICS, SKILL_MARKS, skillText, towerName, ULT_MARKS } from './info.ts';
@@ -46,7 +47,7 @@ export class Menus {
   private host: MenuHost;
   /** The screen on show: title or map. */
   private screen: HTMLElement | null = null;
-  private sheets: { el: HTMLElement; close: () => void }[] = [];
+  private sheets: { el: HTMLElement; close: () => void; redo: () => void }[] = [];
   readonly root = h('div', { class: 'menus' });
   private frame: ((dt: number) => void) | null = null;
   private art: ReturnType<typeof paintScroll> | null = null;
@@ -81,8 +82,8 @@ export class Menus {
   }
 
   /** A panel over everything else. */
-  private sheet(title: string, cls: string, body: (el: HTMLElement, close: () => void) => void, onClose?: () => void, closable = true): () => void {
-    const box = h('div', { class: 'body' });
+  private sheet(title: string | (() => string), cls: string, body: (el: HTMLElement, close: () => void) => void, onClose?: () => void, closable = true): () => void {
+    const box = h('div', { class: 'body' }), name = (): string => (typeof title === 'string' ? title : title()), head = h('h2', null, name());
     const before = document.activeElement as HTMLElement | null;
     const close = (): void => {
       const i = this.sheets.findIndex((s) => s.el === el);
@@ -96,10 +97,13 @@ export class Menus {
     };
     const el = h('div', { class: `sheet-wrap ${cls}`, on: { click: (e: MouseEvent) => {
       if (e.target === el && closable) close();
-    } } }, h('section', { class: 'sheet frame-dark', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: '-1' },
-      h('header', null, h('h2', null, title), closable ? round('close', tr('Close', '关闭'), close, 'small') : null), box));
+    } } }, h('section', { class: 'sheet frame-dark', role: 'dialog', 'aria-modal': 'true', 'aria-label': name(), tabindex: '-1' },
+      h('header', null, head, closable ? round('close', tr('Close', '关闭'), close, 'small') : null), box));
     body(box, close);
-    this.sheets.push({ el, close: closable ? close : () => {} });
+    this.sheets.push({ el, close: closable ? close : () => {}, redo: () => {
+      say(head, name());
+      body(box, close);
+    } });
     this.root.append(el);
     (el.firstElementChild as HTMLElement).focus({ preventScroll: true });
     this.host.tick('open');
@@ -123,7 +127,7 @@ export class Menus {
         h('button', { class: 'btn plain lang', type: 'button', on: { click: () => {
           this.lang(zh ? 'en' : 'zh');
         } } }, h('span', { lang: zh ? 'en' : 'zh-Hans' }, zh ? 'English' : '中文')),
-        document.fullscreenEnabled ? round('photo', tr('Full screen', '全屏'), () => this.fullscreen()) : null,
+        document.fullscreenEnabled ? round('full', tr('Full screen', '全屏'), () => this.fullscreen()) : null,
         round('info', tr('About', '关于'), () => this.about())));
     this.show(el);
   }
@@ -140,6 +144,7 @@ export class Menus {
     this.host.store.save();
     this.host.tick('tap');
     this.host.tune(true);
+    for (const q of this.sheets) q.redo();
   }
   private about(): void {
     this.sheet(tr('About', '关于'), 'narrow', (b) => put(b,
@@ -182,14 +187,15 @@ export class Menus {
       e.style.left = `${r.x * 100}%`;
       return e;
     });
-    const land = h('div', { class: 'land' }, mid, road, ...names, ...pins);
-    const view = h('div', { class: 'paper' }, back, land, front);
+    // The pins ride above the trees in front, so that no name is ever covered.
+    const land = h('div', { class: 'land' }, mid, road, ...names), marks = h('div', { class: 'land marks' }, ...pins);
+    const view = h('div', { class: 'paper' }, back, land, front, marks);
     const free = store.earned() - store.spent();
     const el = h('div', { class: 'screen map' }, view, h('div', { class: 'brocade top' }), h('div', { class: 'brocade foot' }),
       h('div', { class: 'bar' }, round('back', tr('Back', '返回'), () => host.toTitle()),
         h('div', { class: 'count frame-dark', title: tr('Lanterns earned', '获得的灯笼') }, icon('lamp'), h('b', null, `${store.earned()}`), h('small', null, `/${LEVELS.length * 5}`)),
-        h('div', { class: 'grow' }),
-        ...([
+        h('div', { class: 'grow' })),
+      h('nav', { class: 'dock' }, ([
           ['hero', tr('Heroes', '英雄'), () => this.heroes(), 0], ['tree', tr('Skills', '手艺'), () => this.perks(), free], ['book', tr('Almanac', '通书'), () => this.codex(), 0],
           ['trophy', tr('Seals', '印章'), () => this.feats(), 0], ['cal', tr('Daily Vigil', '每日守夜'), () => this.daily(), 0], ['gear', tr('Settings', '设置'), () => this.settings(), 0],
         ] as [IconId, string, () => void, number][]).map(([id, label, f, n]) => h('button', { class: 'tab', type: 'button', on: { click: f } }, icon(id), h('span', null, label), n > 0 ? h('em', null, String(n)) : null))));
@@ -238,8 +244,10 @@ export class Menus {
       const [w, max] = span();
       want = Math.min(want, max);
       x = damp(x, want, 9, dt);
-      land.style.width = `${w}px`;
-      land.style.transform = `translate3d(${(-x).toFixed(1)}px,0,0)`;
+      for (const e of [land, marks]) {
+        e.style.width = `${w}px`;
+        e.style.transform = `translate3d(${(-x).toFixed(1)}px,0,0)`;
+      }
       back.style.width = `${w}px`;
       back.style.transform = `translate3d(${(-x * 0.55 - (w - w) * 0.5).toFixed(1)}px,0,0)`;
       front.style.width = `${w * 1.12}px`;
@@ -259,7 +267,7 @@ export class Menus {
     this.sheet(`${l.num}. ${tx(l.name)}`, 'level', (b, close) => {
       let cur: Mode = mode;
       const draw = (): void => {
-        const kinds = [...new Set(l.waves.flatMap((w) => w.groups.map((g) => g.e)))];
+        const kinds = visitors(l, cur);
         const tab = (k: Mode, id: IconId, label: string, ok: boolean, mark: Node | null): HTMLElement => h('button', { class: `mode${cur === k ? ' on' : ''}${ok ? '' : ' off'}`, type: 'button', 'aria-pressed': String(cur === k), on: { click: () => {
           if (!ok) return host.tick('no');
           cur = k;
@@ -275,15 +283,15 @@ export class Menus {
         } } }, h('b', null, tx(DIFFICULTY[k].name), m?.diff === k ? icon('check') : null), h('span', null, tx(DIFFICULTY[k].desc)))))
           : cur === 'trial' ? h('p', { class: 'note' }, tr('Six hard waves with one lantern to lose. ', '六波强敌，只有一盏灯可丢。'), tx(l.trial.note))
             : h('p', { class: 'note' }, tr('The waves never stop. Reach wave 15 to earn a lantern. ', '敌人永远不停。撑到第 15 波可得一盏灯。'), m?.endless ? tr(`Best so far: wave ${m.endless}.`, `最好成绩：第 ${m.endless} 波。`) : '');
-        put(b,
+        put(b, h('div', { class: 'half' },
           h('p', { class: 'intro' }, tx(l.intro)),
           h('div', { class: 'modes' },
             tab('vigil', 'lamp', tr('The night', '守夜'), true, lamps(m?.stars ?? 0)),
             tab('trial', 'fire', tr('Ember Trial', '余烬试炼'), won, h('span', { class: 'lamps' }, h('i', { class: m?.trial ? 'on' : '' }, icon('lamp')))),
             tab('endless', 'loop', tr('Endless Night', '无尽长夜'), won, h('span', { class: 'lamps' }, h('i', { class: (m?.endless ?? 0) >= 15 ? 'on' : '' }, icon('lamp'))))),
-          how,
+          how), h('div', { class: 'half' },
           h('h3', null, tr('Who is coming', '今晚的来客')),
-          h('div', { class: 'foes' }, (cur === 'vigil' ? kinds : kinds.filter((k) => !ENEMIES[k].boss)).map((k) => {
+          h('div', { class: 'foes' }, kinds.map((k) => {
             const seen = store.d.seen.includes(k);
             return h('button', { class: `chip${ENEMIES[k].boss ? ' boss-chip' : ''}${seen ? '' : ' unseen'}`, type: 'button', title: seen ? tx(ENEMIES[k].name) : tr('Not met yet', '还没见过'), 'aria-label': seen ? tx(ENEMIES[k].name) : tr('Not met yet', '还没见过'), on: { click: () => (seen ? this.codex(k) : host.tick('no')) } }, host.pics.el(`foe:${k}`));
           })),
@@ -293,7 +301,7 @@ export class Menus {
             store.save();
             draw();
           }),
-          h('p', { class: 'tip' }, icon('info'), h('span', null, tx(l.tip))),
+          h('p', { class: 'tip' }, icon('info'), h('span', null, tx(l.tip)))),
           h('footer', null, btn(won && cur === 'vigil' ? tr('Keep watch again', '再守一夜') : tr('Begin the night', '开始守夜'), () => {
             close();
             host.go(l, cur);
@@ -585,7 +593,7 @@ export class Menus {
       f();
     };
     let back = true;
-    const shut = this.sheet(tx(n.level.name), 'narrow pause', (b) => put(b,
+    const shut = this.sheet(() => tx(n.level.name), 'narrow pause', (b) => put(b,
       btn(tr('Go on', '继续'), () => shut(), 'big'),
       btn(tr('Start this night over', '重新开始这一夜'), () => {
         back = false;
