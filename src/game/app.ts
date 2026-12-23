@@ -1,5 +1,8 @@
+import type { SongId } from '../audio/score.ts';
+import { Sound } from '../audio/sound.ts';
 import { setLang } from '../core/i18n.ts';
 import { damp } from '../core/math.ts';
+import { ENEMIES } from '../data/enemies.ts';
 import { dailyOf, today } from '../data/daily.ts';
 import { HERO_IDS, HEROES, POWER_IDS, POWERS } from '../data/heroes.ts';
 import { levelById, LEVELS } from '../data/levels/index.ts';
@@ -40,6 +43,7 @@ export class App implements HudHost, InputHost, MenuHost {
   readonly stage: Stage;
   readonly pics: Portraits;
   readonly menus: Menus;
+  readonly sound = new Sound();
   night: Night | null = null;
   hud: Hud | null = null;
   private doors: HTMLElement;
@@ -69,7 +73,10 @@ export class App implements HudHost, InputHost, MenuHost {
     addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.away();
+      this.sound.sleep(document.hidden);
     });
+    // Any press anywhere may be the first one.
+    for (const k of ['pointerup', 'click', 'keydown', 'touchend']) document.addEventListener(k, () => this.sound.wake(), { capture: true, passive: true });
     addEventListener('pagehide', () => this.away());
     this.tune();
     this.resize();
@@ -115,7 +122,7 @@ export class App implements HudHost, InputHost, MenuHost {
     this.night = n;
     this.hud = new Hud(n, this);
     this.ui.prepend(this.hud.root);
-    n.listeners.push(this.hud, this.keeper);
+    n.listeners.push(this.hud, this.keeper, this.sound);
     n.onOver = () => this.over();
     this.place = 'night';
     const rig = this.stage.rig;
@@ -249,6 +256,7 @@ export class App implements HudHost, InputHost, MenuHost {
   tune(redraw = false): void {
     const s = this.store.d.settings;
     this.stage.rig.shakeScale = s.shake ? 1 : 0;
+    this.sound.volume(s.music, s.sound);
     if (!redraw) return;
     // The language changed: draw the current place again.
     if (this.place === 'title') this.menus.title();
@@ -268,8 +276,12 @@ export class App implements HudHost, InputHost, MenuHost {
   play(): { night: Night; hud: Hud } | null {
     return this.night && this.hud && !this.night.s.over && !this.menus.open && !this.busy ? { night: this.night, hud: this.hud } : null;
   }
-  wake(): void {}
-  tick(_k: Tick): void {}
+  wake(): void {
+    this.sound.wake();
+  }
+  tick(k: Tick): void {
+    this.sound.tick(k);
+  }
   /** Escape, or the menu button. */
   menu(): void {
     if (this.busy || this.menus.back()) return;
@@ -350,7 +362,21 @@ export class App implements HudHost, InputHost, MenuHost {
       }
     }
     this.menus.tick(dt);
+    this.score();
     if (this.pics.busy) this.pics.work(n ? 1 : 3);
+  }
+
+  /** Pick the music for this moment. */
+  private score(): void {
+    const n = this.night, snd = this.sound;
+    if (this.place !== 'night' || !n) snd.mood('village', this.place === 'map' ? 0.5 : 1, 1, this.place === 'title' && n ? n.level.biome : null);
+    else {
+      const s = n.s, song = (['village', 'river', 'desert', 'snow'] as SongId[])[n.level.region]!, boss = s.enemies.find((e) => ENEMIES[e.k].boss && !e.made), duck = n.paused && !s.over ? 0.45 : 1;
+      if (s.over) snd.mood(s.over === 'won' ? 'dawn' : 'lost', 1.4, 1, n.level.biome);
+      else if (boss) snd.mood('boss', 1.2 + 1.6 * (1 - boss.hp / boss.max), duck, n.level.biome);
+      else snd.mood(song, s.wave === 0 ? 0.5 : [1, 1, 1.3, 1.7, 2, 2.2][s.watch]! + (s.enemies.length > 16 ? 0.5 : 0), duck, n.level.biome);
+    }
+    snd.frame();
   }
 
   async start(): Promise<void> {
