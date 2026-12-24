@@ -18,6 +18,7 @@ const open = (): App | null => {
     return null;
   }
 };
+if (import.meta.env.DEV && ['paint', 'gallery', 'battle', 'pics'].some((k) => q.get(k))) boot.remove();
 if (import.meta.env.DEV && q.get('paint')) (await import('./dev/paint.ts')).paint(q);
 else if (import.meta.env.DEV && (q.get('gallery') || q.get('battle') || q.get('pics'))) {
   const [{ Stage }, { gallery }, { battle }, { pics }] = await Promise.all([import('./render/stage.ts'), import('./dev/gallery.ts'), import('./dev/battle.ts'), import('./dev/pics.ts')]);
