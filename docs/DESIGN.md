@@ -64,7 +64,8 @@ Everybody gets the same daily night: map, enemies, hero, skills and twists all c
   map from above. Materials look up their own x/z in it. `lit()` in `materials.ts` patches Three's Lambert
   material with that lookup, rim light, painted noise and mist by height.
 - **Crowds.** One draw call per model. Each vertex carries a part number, and the matrices of all parts of
-  all figures sit in one float texture (`crowd.ts`). Animation is code: `pose` functions.
+  all figures sit in one float texture (`crowd.ts`). Animation is code: `pose` functions. A crowd is found
+  again by the function that makes its model, so that function has to stay the same from picture to picture.
 - **Hidden figures.** Whoever walks behind a roof or a tree shows through it as a soft hatched glow.
 - **Ground.** `land.ts` merges flat ground into large pieces and keeps small ones where it bends.
 - **Finish.** MSAA into a half-float target, bloom, filmic curve, colour grade by hour, vignette, paper
@@ -118,7 +119,7 @@ In the console, `auto('sharp')` hands a running night to a bot and `skip(60)` ju
 
 | Command | Does |
 | --- | --- |
-| `npm test` | Rules, texts, fonts, saves, sounds, and the picture size watcher |
+| `npm test` | Rules, texts, fonts, saves, sounds, what a battle draws, and the picture size watcher |
 | `npm run balance -- market 5` | Bots play one night, five times per bot |
 | `scripts/balance-all.sh 5` | The same for all nights, side by side |
 | `scripts/modes-all.sh endless 6` | Bots play the other kinds of night |

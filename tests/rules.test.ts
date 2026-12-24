@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { levelById, LEVELS } from '../src/data/levels/index.ts';
+import { BRANCHES, type Mods } from '../src/data/perks.ts';
 import type { EnemyId } from '../src/data/types.ts';
 import { Bot, playOut, STYLES } from '../src/sim/bot.ts';
 import { makeEnemy } from '../src/sim/foes.ts';
@@ -126,6 +127,32 @@ describe('orders', () => {
     for (let i = 0; i < 5; i++) S.apply({ c: 'up', id });
     expect(S.s.towers[0]!.lv).toBe(L.cap);
   });
+  it.each(LEVELS.map((L) => [L.id, L] as const))('fighters walk around their hall, never through it: %s', (_, L) => {
+    const S = new Sim(L, { seed: 1, cap: 4 }), s = S.s;
+    s.gold = 1e6;
+    L.plots.forEach((_, plot) => S.apply({ c: 'build', plot, k: 'guard' }));
+    // Every spot on the roads that a flag can reach, a few steps apart.
+    const spots = s.towers.map((t) => S.paths.flatMap((p) => p.xs.flatMap((x, i) => (i % 8 === 0 && Math.hypot(x - t.x, p.ys[i]! - t.y) < 4 ? [[x, p.ys[i]!] as const] : []))));
+    let near = Infinity, moved = 0;
+    const settle = (): void => {
+      for (let i = 0; i < 5 * 30; i++) {
+        S.step();
+        for (const m of s.men) near = Math.min(near, Math.hypot(m.x - S.tower(m.owner)!.x, m.y - S.tower(m.owner)!.y));
+      }
+      for (const m of s.men) expect(Math.hypot(m.x - m.hx, m.y - m.hy)).toBeLessThan(0.01);
+    };
+    settle();
+    for (let n = 0; n < Math.max(...spots.map((q) => q.length)); n++) {
+      s.towers.forEach((t, i) => {
+        const q = spots[i]!, to = q[(n * 5) % q.length];
+        if (to && S.apply({ c: 'rally', id: t.id, x: to[0], y: to[1] })) moved++;
+      });
+      s.enemies.length = 0;
+      settle();
+    }
+    expect(moved).toBeGreaterThan(20);
+    expect(near).toBeGreaterThan(0.95);
+  });
   it('the hero walks where told', () => {
     const S = new Sim(levelById('rice'), { hero: 'mei' });
     S.apply({ c: 'move', x: -4, y: 2 });
@@ -140,6 +167,17 @@ describe('orders', () => {
   });
 });
 
+/** The skills of someone who won two lanterns on every night before this one, cheapest first. */
+const learnt = (num: number) => (m: Mods): void => {
+  let left = (num - 1) * 2;
+  for (let i = 0; i < 5; i++) for (const b of BRANCHES) {
+    const p = b.perks[i]!;
+    if (p.cost > left) return;
+    left -= p.cost;
+    p.apply(m);
+  }
+};
+
 describe('every night can be won, and none by itself', () => {
   it.each(LEVELS.map((l) => [l.num, l.id] as const))('night %i, %s', (num, id) => {
     const L = levelById(id), idle = new Sim(L, { seed: 1 });
@@ -152,10 +190,7 @@ describe('every night can be won, and none by itself', () => {
     // A few tries, like anyone would need.
     let won = false;
     for (let seed = 1; seed <= 4 && !won; seed++) {
-      const S = new Sim(L, { seed, hero: num > 5 ? 'fong' : 'mei', powers: num > 5 ? ['rain', 'militia', 'dance'] : ['rain', 'militia'], mods: (m) => {
-        m.archerDmg += 0.04 * Math.min(4, num / 3);
-        m.startGold += 10 * num;
-      } });
+      const S = new Sim(L, { seed, hero: num > 5 ? 'fong' : 'mei', powers: num > 5 ? ['rain', 'militia', 'dance'] : ['rain', 'militia'], mods: learnt(num) });
       S.keep = false;
       won = playOut(S, STYLES.sharp, seed).s.over === 'won';
     }

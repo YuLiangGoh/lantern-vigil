@@ -1026,9 +1026,7 @@ export class View {
         break;
       }
       case 'manback': {
-        const p = this.puppets.get(ev.id!);
         this.puppets.delete(ev.id!);
-        void p;
         if (ev.k === 'clay' || ev.k === 'general' || ev.k === 'warden' || ev.k === 'militia') {
           const q = this.puppet(ev.id!, x, z, Math.PI, 1, MAN_MODELS[ev.k]);
           q.rise = ev.k === 'militia' ? 1 : 0;

@@ -28,6 +28,12 @@ export const setRally = (S: Sim, t: Tower, x: number, y: number): void => {
   }
 };
 
+/** Where fighters step out: on the side of their hall that faces the flag, `side` puts them next to each other. */
+const doorstep = (t: Tower, side = 0): [number, number] => {
+  const dx = t.rx - t.x, dy = t.ry - t.y, d = Math.hypot(dx, dy) || 1;
+  return [t.x + (dx - dy * side) / d, t.y + (dy + dx * side) / d];
+};
+
 /** Bring a Guard Hall's fighters in line with its level, mastery and skills. */
 export const muster = (S: Sim, t: Tower, fresh: boolean): void => {
   const s = S.s, m = s.mods, lvl = t.m ? MASTERIES[t.m] : TOWERS[t.k].levels[t.lv - 1]!;
@@ -38,7 +44,7 @@ export const muster = (S: Sim, t: Tower, fresh: boolean): void => {
   for (let i = 0; i < men.n + (general ? 1 : 0); i++) {
     let u = s.men.find((q) => q.owner === t.id && q.slot === i);
     if (!u) {
-      u = blank(S, kind, t.x + (i - 1) * 0.3, t.y + 0.9);
+      u = blank(S, kind, ...doorstep(t, (i - 1) * 0.3));
       u.owner = t.id;
       u.slot = i;
       s.men.push(u);
@@ -100,6 +106,24 @@ const go = (m: Man, x: number, y: number, v: number, dt: number): boolean => {
   m.x += (dx / d) * step;
   m.y += (dy / d) * step;
   return false;
+};
+
+/** How far from the middle of a hall its walls end. */
+const WALL = 1.15;
+
+/** Straight there, or around their own hall when it stands in the way. True on arrival. */
+const walk = (S: Sim, m: Man, x: number, y: number, v: number, dt: number): boolean => {
+  const t = S.tower(m.owner);
+  if (t && dist2(x, y, t.x, t.y) > WALL * WALL) {
+    const dx = x - m.x, dy = y - m.y, cx = t.x - m.x, cy = t.y - m.y, dd = dx * dx + dy * dy, along = dx * cx + dy * cy, side = dx * cy - dy * cx;
+    if (along > 0 && along < dd && side * side < WALL * WALL * dd) {
+      // Along the line that just touches a circle around the hall.
+      const a = Math.atan2(cy, cx) - (side < 0 ? -1 : 1) * Math.asin(Math.min(1, WALL / Math.hypot(cx, cy)));
+      go(m, m.x + Math.cos(a) * 9, m.y + Math.sin(a) * 9, v, dt);
+      return false;
+    }
+  }
+  return go(m, x, y, v, dt);
 };
 
 const canHold = (e: Enemy): boolean => {
@@ -371,7 +395,7 @@ const meet = (S: Sim, m: Man, e: Enemy, dt: number, v: number): boolean => {
   const x = e.x + dir.dx * ahead - dir.dy * side, y = e.y + dir.dy * ahead + dir.dx * side;
   const near = dist2(m.x, m.y, e.x, e.y) < (def.r + m.reach) ** 2;
   if (dist2(m.x, m.y, x, y) > 0.05 && !(near && e.st === 'fight')) {
-    go(m, x, y, v, dt);
+    walk(S, m, x, y, v, dt);
     m.st = near ? 'fight' : 'move';
   } else m.st = 'fight';
   if (near) m.face = Math.atan2(e.y - m.y, e.x - m.x);
@@ -400,10 +424,7 @@ export const stepMen = (S: Sim, dt: number): void => {
         m.hp = m.max;
         m.calm = 9;
         // Clay soldiers rise where they fell, the others walk back from the hall.
-        if (t && m.k !== 'clay' && m.k !== 'general') {
-          m.x = t.x;
-          m.y = t.y + 0.9;
-        }
+        if (t && m.k !== 'clay' && m.k !== 'general') [m.x, m.y] = doorstep(t);
         m.px = m.x;
         m.py = m.y;
         S.emit({ e: 'manback', id: m.id, k: m.k, x: m.x, y: m.y });
@@ -440,7 +461,7 @@ export const stepMen = (S: Sim, dt: number): void => {
       }
       continue;
     }
-    m.st = go(m, m.hx, m.hy, m.speed, dt) ? 'idle' : 'move';
+    m.st = walk(S, m, m.hx, m.hy, m.speed, dt) ? 'idle' : 'move';
   }
   if (s.men.some((m) => m.dead)) {
     for (const m of s.men) if (m.dead) S.drop(m.id);
