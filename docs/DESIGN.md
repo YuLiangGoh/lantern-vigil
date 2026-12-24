@@ -95,7 +95,8 @@ canvas (`scroll.ts`). On upright phones the camera turns by 90 degrees.
   `save.ts` reads it defensively, so a damaged or older save never stops the game. Players can copy their
   progress as text and paste it on another device.
 - `vite build` writes a service worker with the list of files. It is not active with `npm run dev`.
-- The build also contains `licenses.txt` for Three.js and the fonts. The About panel shows it.
+- The build also contains `licenses.txt`: the game's own licence, and those of Three.js and the fonts. The
+  About panel shows it.
 
 ## Text
 
@@ -125,6 +126,11 @@ In the console, `auto('sharp')` hands a running night to a bot and `skip(60)` ju
 | `scripts/modes-all.sh endless 6` | Bots play the other kinds of night |
 | `node --experimental-strip-types scripts/maps.ts` | Checks roads, plots and posts of every map |
 | `node --experimental-strip-types scripts/listen.ts fx fx.wav` | Writes the sounds, or a song, to a WAV file |
+
+## Publishing
+
+Every push to `main` is tested, built and put on [GitHub Pages](https://yulianggoh.github.io/lantern-vigil/)
+by `.github/workflows/publish.yml`. Pull requests are only tested.
 
 ## Adding things
 

@@ -23,10 +23,10 @@ addEventListener('fetch', (e) => {
   },
 });
 
-/** The licences of what comes with the game must travel with every copy of it. */
+/** The licences of the game and of what comes with it must travel with every copy. */
 const licences = (): Plugin => {
-  const list = [['Three.js', 'node_modules/three/LICENSE'], ['Rakkas, here "Vigil Display"', 'src/assets/fonts/licenses/display-OFL.txt'], ['Ma Shan Zheng, here "Vigil Brush"', 'src/assets/fonts/licenses/brush-OFL.txt'], ['LXGW WenKai, here "Vigil Text"', 'src/assets/fonts/licenses/text-OFL.txt']] as const;
-  const line = '='.repeat(36), text = (): string => `Lantern Vigil uses the work of others under these licences. The fonts were cut down to the characters the game needs and renamed.\n${list.map(([name, file]) => `\n${line}\n${name}\n${line}\n\n${readFileSync(new URL(file, import.meta.url), 'utf8').trim()}\n`).join('')}`;
+  const list = [['Lantern Vigil', 'LICENSE'], ['Three.js', 'node_modules/three/LICENSE'], ['Rakkas, here "Vigil Display"', 'src/assets/fonts/licenses/display-OFL.txt'], ['Ma Shan Zheng, here "Vigil Brush"', 'src/assets/fonts/licenses/brush-OFL.txt'], ['LXGW WenKai, here "Vigil Text"', 'src/assets/fonts/licenses/text-OFL.txt']] as const;
+  const line = '='.repeat(36), text = (): string => `Lantern Vigil is under the first of these licences, and the work of others that it uses is under the rest. The fonts were cut down to the characters the game needs and renamed.\n${list.map(([name, file]) => `\n${line}\n${name}\n${line}\n\n${readFileSync(new URL(file, import.meta.url), 'utf8').trim()}\n`).join('')}`;
   return {
     name: 'licences',
     configureServer: (s) => void s.middlewares.use('/licenses.txt', (_, r) => void r.setHeader('content-type', 'text/plain; charset=utf-8').end(text())),

@@ -5,6 +5,12 @@
   "type": "module",
   "description": "Lantern Vigil 守岁: a 3D tower defense game told over one long night, from dusk to cockcrow",
   "author": "YuLiangGoh",
+  "license": "MIT",
+  "homepage": "https://yulianggoh.github.io/lantern-vigil/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YuLiangGoh/lantern-vigil.git"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",

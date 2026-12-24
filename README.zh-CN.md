@@ -4,6 +4,8 @@
 
 **一关就是一夜的 3D 塔防游戏，从黄昏一直守到鸡鸣。**
 
+### [在浏览器里玩 →](https://yulianggoh.github.io/lantern-vigil/)
+
 <img src="docs/night.webp" width="100%" alt="火龙烧过夜市长街，剑雨落在石桥边，年兽跃过雪地，公鸡在日出时打鸣，烟花在村子上空写出“新年快乐”">
 
 除夕夜全家不睡，把灯都点亮，叫作守岁，因为年兽怕光、怕红、怕响。这个游戏做的就是这件事：天黑以后，山里有东西下来了，你的村子在路的尽头，你要一直守到公鸡打鸣。
@@ -122,6 +124,10 @@ npm run balance -- market 5   # 只守一夜，每种机器人五次
 
 ## 致谢
 
-- [Three.js](https://threejs.org)（MIT）
+- 用 [Claude Code](https://claude.com/claude-code) 和 [Three.js](https://threejs.org)（MIT）制作
 - [Rakkas](https://fonts.google.com/specimen/Rakkas)、[马善政楷书](https://fonts.google.com/specimen/Ma+Shan+Zheng)和[霞鹜文楷](https://github.com/lxgw/LxgwWenKai)（SIL Open Font License 1.1，[许可全文](src/assets/fonts/licenses)）
 - 妖怪们比任何游戏都老得多：它们来自《山海经》《聊斋志异》，还有小时候催你天黑前把饭吃完的那个人。
+
+## 许可
+
+游戏本身，包括代码、人物、图画和音乐，都采用 [MIT 许可证](LICENSE)。三款字体保留各自的许可证。

@@ -4,6 +4,8 @@ English | [简体中文](README.zh-CN.md)
 
 **A 3D tower defense game where every level is one long night, from dusk to cockcrow.**
 
+### [Play it in your browser →](https://yulianggoh.github.io/lantern-vigil/)
+
 <img src="docs/night.webp" width="100%" alt="A dragon of light burns along a market street, a sword-rider's blades rain down by a bridge, the beast Nian leaps across the snow, the rooster crows at sunrise, and fireworks write 新年快乐 over the village">
 
 守岁 (*shǒu suì*) is the custom of staying up all night on New Year's Eve with every light burning, because the beast Nian fears light, red and noise. That custom is the game. Something comes down from the mountains after dark, your village is at the end of the road, and you hold on until the rooster crows.
@@ -122,6 +124,10 @@ Changing Chinese text? The fonts only hold the characters the game uses. If a ne
 
 ## Credits
 
-- [Three.js](https://threejs.org) (MIT)
+- Built with [Claude Code](https://claude.com/claude-code) and [Three.js](https://threejs.org) (MIT)
 - [Rakkas](https://fonts.google.com/specimen/Rakkas), [Ma Shan Zheng](https://fonts.google.com/specimen/Ma+Shan+Zheng) and [LXGW WenKai](https://github.com/lxgw/LxgwWenKai) (SIL Open Font License 1.1, [texts here](src/assets/fonts/licenses))
 - The monsters are much older than any game: they come from the *Classic of Mountains and Seas*, *Strange Tales from a Chinese Studio*, and whoever told you to finish your rice before dark.
+
+## Licence
+
+The game itself, with its code, figures, pictures and music, is [MIT licensed](LICENSE). The three typefaces keep their own licences.

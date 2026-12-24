@@ -1,15 +1,21 @@
-# Puts the game on GitHub Pages. Only runs when started by hand: Actions, "Publish", "Run workflow".
-# Pages has to be switched on first: Settings, Pages, Source: "GitHub Actions".
-name: Publish
+# Tests every change. What lands on main also goes to https://yulianggoh.github.io/lantern-vigil/
+name: Check and publish
 
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -22,11 +28,13 @@ jobs:
       - run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: dist
 
-  deploy:
-    needs: build
+  publish:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       pages: write
