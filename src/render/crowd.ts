@@ -1,5 +1,5 @@
 import { DataTexture, FloatType, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NearestFilter, RGBAFormat, type BufferGeometry, type Material } from 'three';
-import type { Rig } from './kit.ts';
+import { Kit, type Rig } from './kit.ts';
 import { BONE_W, lit, litDepth, veiled } from './materials.ts';
 
 const MAX_PARTS = 16;
@@ -176,17 +176,19 @@ export class Crowd {
 export class Cast {
   readonly group = new Group();
   readonly bones = new Bones();
-  private crowds = new Map<string, Crowd>();
+  /** Found by the function that makes the model. Names could clash: a Guard Hall and its fighters would both be `guard1`. */
+  private crowds = new Map<(k: Kit) => void, Crowd>();
   private mat = lit({ parts: true, bones: this.bones.uniform, rim: 2.1 });
   private depth = litDepth({ parts: true, bones: this.bones.uniform });
   private veils = { foe: veiled(this.bones.uniform, [0.5, 0.13, 0.17]), friend: veiled(this.bones.uniform, [0.4, 0.29, 0.1]) };
 
-  crowd(key: string, make: () => { geo: BufferGeometry; rig: Rig }, max = 160, veil?: 'foe' | 'friend'): Crowd {
-    let c = this.crowds.get(key);
+  crowd(build: (k: Kit) => void, max = 160, veil?: 'foe' | 'friend'): Crowd {
+    let c = this.crowds.get(build);
     if (!c) {
-      const { geo, rig } = make();
-      c = new Crowd(geo, rig, this.bones, this.mat, this.depth, max, veil ? this.veils[veil] : null);
-      this.crowds.set(key, c);
+      const k = new Kit();
+      build(k);
+      c = new Crowd(k.build(), k.rig, this.bones, this.mat, this.depth, max, veil ? this.veils[veil] : null);
+      this.crowds.set(build, c);
       this.group.add(c.mesh);
       if (c.veil) this.group.add(c.veil);
       c.begin();

@@ -6,9 +6,9 @@ import { HOP } from '../sim/foes.ts';
 import { spotAt } from '../sim/path.ts';
 import { DT, type Sim } from '../sim/sim.ts';
 import type { Enemy, Ev, Hero, Lion, Man, Shot, ShotKind, Tower } from '../sim/types.ts';
-import { Cast, Crowd, Pose } from './crowd.ts';
+import { Cast, Pose } from './crowd.ts';
 import { Bars, Beams, F, Fx, glyph, K, Marks } from './fx.ts';
-import { Kit, lin } from './kit.ts';
+import { type Kit, lin } from './kit.ts';
 import { FOE_MODELS, type FoeKey } from './models/foes.ts';
 import { HERO_MODELS, MAN_MODELS } from './models/folk.ts';
 import { type Act, type Model, still } from './models/kin.ts';
@@ -40,11 +40,10 @@ interface Puppet {
   born: number;
   /** Rises out of the ground. */
   rise: number;
-  key: string;
+  m: Model;
   jump: { x: number; z: number; t: number; dur: number; h: number } | null;
 }
 interface Fallen {
-  key: string;
   m: Model;
   x: number;
   y: number;
@@ -66,7 +65,7 @@ interface Frame {
   want: number;
   beat: number;
   grow: number;
-  key: string;
+  m: TowerModel | null;
   off: string;
   gulp: number;
   seen: number;
@@ -89,6 +88,11 @@ const GLOW: Partial<Record<ShotKind, [RGB, number, number]>> = {
   moon: [[0.6, 0.8, 1.2], 1.5, 0.7], sun: [[1.3, 0.9, 0.35], 2.4, 1.2], charm: [[1, 0.75, 0.3], 1, 0.45], seal: [[1.2, 0.5, 0.3], 2.2, 0.8], cracker: [[1, 0.55, 0.2], 0.9, 0.35], rocket: [[1, 0.6, 0.25], 1, 0.4], crow: [[1.2, 0.6, 0.2], 1.6, 0.7],
   sky: [[1.1, 0.6, 0.25], 1.7, 0.7], moth: [[1.1, 0.6, 0.2], 1.1, 0.5], pill: [[0.5, 1.1, 0.8], 1, 0.4], mooncake: [[1.1, 0.8, 0.4], 1.1, 0.4], sword: [[0.6, 0.85, 1.2], 0.9, 0.4], hex: [[0.8, 0.4, 1.2], 1, 0.4], ice: [[0.4, 0.8, 1.2], 1, 0.4], oil: [[1.1, 0.4, 0.15], 1, 0.4],
 };
+
+/** Every model is made by one function that stays the same, because that is how its crowd is found again. */
+const LIT = post(true), UNLIT = post(false), LION_BODY = danceBody(false), LION_TAIL = danceBody(true);
+/** The sky lantern of the towers, but in far greater numbers. */
+const WISH = (k: Kit): void => SHOTS.sky(k);
 
 export class View {
   readonly cast = new Cast();
@@ -150,13 +154,6 @@ export class View {
 
   private ground(x: number, z: number): number {
     return this.world.land.floorAt(x, z);
-  }
-  private crowd(key: string, build: (k: Kit) => void, max?: number, veil?: 'foe' | 'friend'): Crowd {
-    return this.cast.crowd(key, () => {
-      const k = new Kit();
-      build(k);
-      return { geo: k.build(), rig: k.rig };
-    }, max, veil);
   }
 
   /** After a rewind nothing on screen is true any more. */
@@ -293,7 +290,7 @@ export class View {
   }
 
   private drawPlots(): void {
-    const { sim, pose, stage } = this, s = sim.s, pc = this.crowd('plot', plot, 40), on = this.crowd('post1', post(true), 40), off = this.crowd('post0', post(false), 40);
+    const { sim, pose, stage } = this, s = sim.s, pc = this.cast.crowd(plot, 40), on = this.cast.crowd(LIT, 40), off = this.cast.crowd(UNLIT, 40);
     const used = new Set(s.towers.map((t) => t.plot));
     sim.level.plots.forEach(([x, z], i) => {
       if (used.has(i) || this.plain) return;
@@ -317,14 +314,14 @@ export class View {
 
   // Figures -----------------------------------------------------------------
 
-  private puppet(id: number, x: number, z: number, face: number, hp: number, key: string): Puppet {
+  private puppet(id: number, x: number, z: number, face: number, hp: number, m: Model): Puppet {
     let p = this.puppets.get(id);
     if (!p) {
-      p = { x, z, walk: hash(id) * 6.28, go: 0, turn: Math.PI / 2 - face, t: hash(id, 2) * 10, cast: -1, castLen: 0.6, flash: 0, hp, was: hp, fight: 0, seen: 0, born: 0, rise: 1, key, jump: null };
+      p = { x, z, walk: hash(id) * 6.28, go: 0, turn: Math.PI / 2 - face, t: hash(id, 2) * 10, cast: -1, castLen: 0.6, flash: 0, hp, was: hp, fight: 0, seen: 0, born: 0, rise: 1, m, jump: null };
       this.puppets.set(id, p);
     }
     p.seen = this.n;
-    p.key = key;
+    p.m = m;
     return p;
   }
 
@@ -370,7 +367,7 @@ export class View {
 
   private drawEnemy(e: Enemy): void {
     const def = ENEMIES[e.k], key: FoeKey = e.k === 'skin' && !e.seen ? 'neighbour' : e.k === 'lion' && e.n > 0 ? 'lion2' : e.k, m = FOE_MODELS[key];
-    const p = this.puppet(e.id, e.x, e.y, e.face, e.hp / e.max, key);
+    const p = this.puppet(e.id, e.x, e.y, e.face, e.hp / e.max, m);
     this.move(p, e.px, e.py, e.x, e.y, e.face, m);
     const act = this.act, pose = this.pose, dt = this.dt;
     Object.assign(act, { t: p.t, walk: p.walk, go: p.go, hit: -1, cast: p.cast, fight: 0, hop: -1, n: e.n, id: e.id });
@@ -422,7 +419,7 @@ export class View {
     if (p.flash > 0) [r, g, b, a] = [1.5, 1.35, 1.1, p.flash * 0.62];
     if (this.hot === e.id) a = Math.max(a, 0.12), (r = Math.max(r, 1)), (g = Math.max(g, 0.9)), (b = Math.max(b, 0.7));
     if (p.born < 1 && !e.made && e.k !== 'drowned') gone = Math.max(gone, (1 - p.born) * 0.75);
-    this.crowd(key, m.build, e.k === 'segment' ? 90 : 120, 'foe').add(pose, p.x, y, p.z, p.turn, lean, roll, size, pose.flat, gone, 0, hash(e.id) * 3, r, g, b, a);
+    this.cast.crowd(m.build, e.k === 'segment' ? 90 : 120, 'foe').add(pose, p.x, y, p.z, p.turn, lean, roll, size, pose.flat, gone, 0, hash(e.id) * 3, r, g, b, a);
     this.marks.put(K.shadow, p.x, this.ground(p.x, p.z), p.z, m.foot * (def.fly ? 0.9 : 1.15), [0.04, 0.03, 0.09], (def.fly ? 0.3 : 0.5) * (e.hide ? 0.7 : 1) * (y < -0.2 ? 0 : 1));
 
     // Health.
@@ -434,9 +431,9 @@ export class View {
   }
 
   private drawMan(m: Man): void {
-    const s = this.sim.s, hero = m.k === 'hero' ? (m as Hero) : null, model = hero ? HERO_MODELS[hero.hero] : MAN_MODELS[m.k as Exclude<Man['k'], 'hero'>], key = hero ? hero.hero : m.k;
+    const s = this.sim.s, hero = m.k === 'hero' ? (m as Hero) : null, model = hero ? HERO_MODELS[hero.hero] : MAN_MODELS[m.k as Exclude<Man['k'], 'hero'>];
     if (m.st === 'down' && !hero) return;
-    const p = this.puppet(m.id, m.x, m.y, m.face, m.hp / m.max, key);
+    const p = this.puppet(m.id, m.x, m.y, m.face, m.hp / m.max, model);
     this.move(p, m.px, m.py, m.x, m.y, m.face, model);
     const act = this.act, pose = this.pose, dt = this.dt, fast = hero?.dash;
     p.fight = damp(p.fight, m.st === 'fight' ? 1 : 0, 10, Math.max(dt, 0.001));
@@ -485,7 +482,7 @@ export class View {
       b = Math.max(b, 0.5);
       a = Math.max(a, 0.12);
     }
-    this.crowd(key, model.build, hero ? 3 : 60, 'friend').add(pose, p.x, y, p.z, p.turn, lean, roll, size, pose.flat, gone, m.k === 'warden' ? 0 : 0.6, hash(m.id) * 3, r, g, b, a);
+    this.cast.crowd(model.build, hero ? 3 : 60, 'friend').add(pose, p.x, y, p.z, p.turn, lean, roll, size, pose.flat, gone, m.k === 'warden' ? 0 : 0.6, hash(m.id) * 3, r, g, b, a);
     const gy = this.ground(p.x, p.z);
     this.marks.put(K.shadow, p.x, gy, p.z, model.foot * 1.2, [0.04, 0.03, 0.09], 0.5);
     if (s.feast > 0 && m.st !== 'down') this.marks.put(K.disc, p.x, gy, p.z, 0.95 + 0.06 * Math.sin(this.clock * 5 + m.id), [1.5, 0.9, 0.28], 0.5 * clamp01(s.feast), 0.85);
@@ -509,14 +506,14 @@ export class View {
 
   // Towers ------------------------------------------------------------------
 
-  static modelOf(t: { k: Tower['k']; lv: number; m: Tower['m'] }): { key: string; m: TowerModel } {
-    return t.m ? { key: t.m, m: MASTERY_MODELS[t.m] } : { key: `${t.k}${t.lv}`, m: TOWER_MODELS[t.k][t.lv - 1]! };
+  static modelOf(t: { k: Tower['k']; lv: number; m: Tower['m'] }): TowerModel {
+    return t.m ? MASTERY_MODELS[t.m] : TOWER_MODELS[t.k][t.lv - 1]!;
   }
 
   private frameOf(t: Tower): Frame {
     let f = this.frames.get(t.id);
     if (!f) {
-      f = { t: hash(t.id) * 10, since: 9, aim: 0, want: Math.atan2(t.rx - t.x, t.ry - t.y), beat: 0, grow: this.n < 3 ? 1 : 0, key: '', off: '', gulp: 0, seen: 0 };
+      f = { t: hash(t.id) * 10, since: 9, aim: 0, want: Math.atan2(t.rx - t.x, t.ry - t.y), beat: 0, grow: this.n < 3 ? 1 : 0, m: null, off: '', gulp: 0, seen: 0 };
       f.aim = f.want;
       this.frames.set(t.id, f);
     }
@@ -524,10 +521,10 @@ export class View {
   }
 
   private drawTower(t: Tower): void {
-    const { key, m } = View.modelOf(t), f = this.frameOf(t), dt = this.dt, pose = this.pose, S = this.sim;
+    const m = View.modelOf(t), f = this.frameOf(t), dt = this.dt, pose = this.pose, S = this.sim;
     f.seen = this.n;
-    if (f.key && f.key !== key) f.grow = 0;
-    f.key = key;
+    if (f.m && f.m !== m) f.grow = 0;
+    f.m = m;
     f.grow = Math.min(1, f.grow + Math.max(dt, this.real) * 2.6);
     if (t.off <= 0) {
       f.t += dt;
@@ -551,7 +548,7 @@ export class View {
       [r, gg, b, a] = [0.9, 0.85, 0.5, 0.22 + 0.1 * Math.sin(this.clock * 24)];
       this.often(7, () => this.fx.add({ x: t.x + (Math.random() - 0.5) * 1.4, y: y + m.tall * 0.9, z: t.y + 0.4, vy: 0.4, s: 0.2, life: 0.7, r: 1.6, g: 1.3, b: 0.6, add: 0.7, f: F.swirl, spin: 6 }));
     } else if (this.hot === t.id || this.chosen === t.id) [r, gg, b, a] = [1.1, 0.95, 0.6, 0.12];
-    this.crowd(key, m.build, 24).add(pose, t.x, y, t.y, 0, 0, 0, size, 1, 0, 0, 0, r, gg, b, a);
+    this.cast.crowd(m.build, 24).add(pose, t.x, y, t.y, 0, 0, 0, size, 1, 0, 0, 0, r, gg, b, a);
     if (g < 1) this.often(40, () => this.fx.add({ x: t.x + (Math.random() - 0.5) * 2, y: y + 0.15, z: t.y + (Math.random() - 0.5) * 2, vx: (Math.random() - 0.5) * 1.6, vy: 0.5, vz: (Math.random() - 0.5) * 1.6, s: 0.3, s1: 0.75, life: 0.6, r: 0.75, g: 0.66, b: 0.52, a: 0.4, f: F.smoke }));
     if (t.off <= 0) for (const [lx, ly, lz, lr, lp] of m.lamps ?? []) {
       void ly;
@@ -574,7 +571,7 @@ export class View {
     if (t.m === 'pagoda' && t.sk[1] > 0) this.marks.put(K.seal, t.x, y, t.y, 7 * S.s.mods.shrineRange, [0.9, 0.6, 0.25], 0.09 + 0.03 * Math.sin(this.clock), 0.8, this.clock * 0.06);
     if (this.flagOf === t.id && t.k === 'guard') {
       pose.reset();
-      this.crowd('banner', banner, 4).add(pose, t.rx, this.ground(t.rx, t.ry), t.ry, 0, 0, 0, 1.05, 1, 0, 0, 0);
+      this.cast.crowd(banner, 4).add(pose, t.rx, this.ground(t.rx, t.ry), t.ry, 0, 0, 0, 1.05, 1, 0, 0, 0);
     }
   }
 
@@ -582,10 +579,10 @@ export class View {
   private drawPreview(): void {
     const g = this.ghost, pose = this.pose, t = performance.now() / 1000;
     if (g) {
-      const [x, z] = this.sim.level.plots[g.plot]!, { key, m } = View.modelOf(g);
+      const [x, z] = this.sim.level.plots[g.plot]!, m = View.modelOf(g);
       pose.reset();
       m.pose(pose, { t, aim: 0.4, since: 9, heat: 0, beat: 0, id: 1 });
-      this.crowd(key, m.build, 24).add(pose, x, this.ground(x, z), z, 0, 0, 0, 1, 1, 0.2 + 0.05 * Math.sin(t * 5), 0, 1, 1.1, 0.95, 0.6, 0.24);
+      this.cast.crowd(m.build, 24).add(pose, x, this.ground(x, z), z, 0, 0, 0, 1, 1, 0.2 + 0.05 * Math.sin(t * 5), 0, 1, 1.1, 0.95, 0.6, 0.24);
     }
     if (this.lane >= 0) {
       const p = this.sim.paths[this.lane]!, sp = { x: 0, y: 0, dx: 1, dy: 0 };
@@ -648,7 +645,7 @@ export class View {
       lean = 0;
       turn = b.id;
     }
-    this.crowd(`shot-${b.k}`, SHOTS[b.k], 90).add(pose, x, y, z, turn, lean, roll, size, 1, 0, 0, 0);
+    this.cast.crowd(SHOTS[b.k], 90).add(pose, x, y, z, turn, lean, roll, size, 1, 0, 0, 0);
     const gl = GLOW[b.k];
     if (gl) this.stage.lights.add(x, z, gl[1], gl[0][0], gl[0][1], gl[0][2], gl[2] * (y > 3 ? 0.5 : 1));
     this.trail(b, x, y, z, k);
@@ -723,7 +720,7 @@ export class View {
         });
       } else if (z.k === 'swords') {
         marks.put(K.seal, z.x, y, z.y, z.r, [0.7, 1, 1.7], a * 0.8, 0.9, this.clock * 0.5);
-        const c = this.crowd('shot-sword', SHOTS.sword, 90);
+        const c = this.cast.crowd(SHOTS.sword, 90);
         for (let i = 0; i < 30; i++) {
           const ph = t * 2.1 + hash(i, z.id), n = Math.floor(ph), u = ph - n;
           if (left < 0.35 && u < 0.2) continue;
@@ -737,7 +734,7 @@ export class View {
       } else if (z.k === 'gate') {
         const rise = smooth(0, 0.7, t) * smooth(0, 0.6, left), f = this.sim.flowAt(z.x, z.y);
         pose.reset();
-        this.crowd('ghostgate', ghostGate, 2).add(pose, z.x, y - (1 - rise) * 3, z.y, Math.atan2(f.dx, f.dy), 0, 0, 1, 1, (1 - rise) * 0.4, 0, 0);
+        this.cast.crowd(ghostGate, 2).add(pose, z.x, y - (1 - rise) * 3, z.y, Math.atan2(f.dx, f.dy), 0, 0, 1, 1, (1 - rise) * 0.4, 0, 0);
         marks.put(K.seal, z.x, y, z.y, z.r, [0.25, 1.5, 1], a * 0.6, 0.9, -this.clock * 0.4);
         this.often(14, () => fx.add({ x: z.x + (R() - 0.5) * 1.8, y: y + R() * 1.8, z: z.y + (R() - 0.5) * 1.2, vy: 0.8, s: 0.2, s1: 0.05, life: 0.7, r: 0.3, g: 2, b: 1.4, add: 1, f: F.flame }));
       }
@@ -748,7 +745,7 @@ export class View {
     const path = this.sim.paths[l.road]!, pose = this.pose, sp = { x: 0, y: 0, dx: 1, dy: 0 }, v = l.k === 'lion' ? 6 : 8;
     const d = l.d + v * DT * (1 - this.a), fade = clamp01(l.left / 1.5), t = this.clock;
     if (l.k === 'lion') {
-      const head = this.crowd('dance-head', danceHead, 3), body = this.crowd('dance-body', danceBody(false), 12), tail = this.crowd('dance-tail', danceBody(true), 3);
+      const head = this.cast.crowd(danceHead, 3), body = this.cast.crowd(LION_BODY, 12), tail = this.cast.crowd(LION_TAIL, 3);
       for (let i = 4; i >= 0; i--) {
         spotAt(path, d + i * 0.72, 0, sp);
         if (d + i * 0.72 > path.len + 2) continue;
@@ -771,7 +768,7 @@ export class View {
       }
       return;
     }
-    const head = this.crowd('dragon-head', dragonHead, 3), body = this.crowd('dragon-body', dragonBody, 40);
+    const head = this.cast.crowd(dragonHead, 3), body = this.cast.crowd(dragonBody, 40);
     for (let i = 0; i < 13; i++) {
       const dd = d + i * 0.5;
       if (dd > path.len + 1) continue;
@@ -794,17 +791,17 @@ export class View {
       c.m.pose(pose, c.act);
       if (c.to) {
         const k = u * u, w = 1 - k;
-        this.crowd(c.key, c.m.build).add(pose, lerp(c.x, c.to[0], k), lerp(c.y, c.to[1], k) + Math.sin(u * Math.PI) * 1.2, lerp(c.z, c.to[2], k), c.turn + u * 14, u * 3, 0, c.m.size * w, 1, u * 0.35, 1, c.seed, 1.2, 0.8, 0.35, 0.35);
+        this.cast.crowd(c.m.build).add(pose, lerp(c.x, c.to[0], k), lerp(c.y, c.to[1], k) + Math.sin(u * Math.PI) * 1.2, lerp(c.z, c.to[2], k), c.turn + u * 14, u * 3, 0, c.m.size * w, 1, u * 0.35, 1, c.seed, 1.2, 0.8, 0.35, 0.35);
         continue;
       }
       const drop = c.y > 1.5 ? smooth(0, 0.5, u) * (c.y - 0.25) : 0;
-      this.crowd(c.key, c.m.build).add(pose, c.x, c.y - drop + 0.02, c.z, c.turn, c.back * fall * 1.35, 0, c.m.size * (1 - u * 0.06), 1, Math.max(0, (u - 0.16) / 0.84) * 1.02, c.hot, c.seed, 0.06, 0.04, 0.05, Math.min(0.75, u * 1.6) * (c.hot > 0 ? 1 : 0.6));
+      this.cast.crowd(c.m.build).add(pose, c.x, c.y - drop + 0.02, c.z, c.turn, c.back * fall * 1.35, 0, c.m.size * (1 - u * 0.06), 1, Math.max(0, (u - 0.16) / 0.84) * 1.02, c.hot, c.seed, 0.06, 0.04, 0.05, Math.min(0.75, u * 1.6) * (c.hot > 0 ? 1 : 0.6));
     }
   }
 
   /** Paper lanterns that people let go, each at its own pace, until the mountains hide them. */
   private drawWishes(): void {
-    const c = this.crowd('wish', SHOTS.sky, 220), pose = this.pose, t = this.stage.time;
+    const c = this.cast.crowd(WISH, 220), pose = this.pose, t = this.stage.time;
     for (let i = 0; i < Math.min(220, this.wishes); i++) {
       const life = 46 + hash(i, 1) * 30, u = (t / life + hash(i, 2)) % 1, near = hash(i, 3), y = -2 + u * (20 + hash(i, 4) * 14);
       if (t - u * life < this.wishFrom) continue;
@@ -826,7 +823,7 @@ export class View {
       pose.rx[0] = -0.16 * open + Math.sin(this.clock * 38) * 0.035 * open;
       pose.rz[0] = Math.sin(this.clock * 31) * 0.03 * open;
       pose.rx[1] = 0.12 + open * 0.85;
-      this.crowd('lion-spirit', lionHead, 2).add(pose, q.x, y + 0.5 + up * 1.5, q.z, turn, -0.42, 0, 0.6 + up * 2.3 + open * 0.25, 1, 1.04 * smooth(0.66, 1, u), 1, 3, 1.7, 1.05, 0.3, 0.2);
+      this.cast.crowd(lionHead, 2).add(pose, q.x, y + 0.5 + up * 1.5, q.z, turn, -0.42, 0, 0.6 + up * 2.3 + open * 0.25, 1, 1.04 * smooth(0.66, 1, u), 1, 3, 1.7, 1.05, 0.3, 0.2);
       this.stage.lights.add(q.x, q.z, 8, 1.4, 0.9, 0.35, 0.55 * up * (1 - smooth(0.6, 1, u)));
       if (open > 0.3) this.often(70, () => {
         const w = Math.random() * 6.283, v = 9 + Math.random() * 7;
@@ -860,7 +857,7 @@ export class View {
     pose.rz[3] = -pose.rz[2]!;
     pose.rx[0] = -call * 0.2;
     // Seen a little from the side, which is a rooster's best side.
-    this.crowd('rooster', rooster, 2).add(pose, x, y, z, Math.atan2(cx - x, cz - z) + 1, 0, 0, 1.45, 1, 0, 0, 0);
+    this.cast.crowd(rooster, 2).add(pose, x, y, z, Math.atan2(cx - x, cz - z) + 1, 0, 0, 1.45, 1, 0, 0, 0);
   }
 
   // Events ------------------------------------------------------------------
@@ -1023,7 +1020,7 @@ export class View {
         break;
       case 'mandown': {
         const p = this.puppets.get(ev.id!), k = (ev.k ?? '').replace('-leave', '') as Exclude<Man['k'], 'hero'>, m = MAN_MODELS[k];
-        if (p && m) this.bury(p, m, k, x, y, z, ev.k?.endsWith('-leave') ? 0 : 0.5);
+        if (p && m) this.bury(p, m, x, y, z, ev.k?.endsWith('-leave') ? 0 : 0.5);
         this.puppets.delete(ev.id!);
         if (k === 'clay' || k === 'general') fx.many(12, () => ({ x, y: y + 0.6, z, vx: (R() - 0.5) * 3, vy: 1 + R() * 2.5, vz: (R() - 0.5) * 3, grav: 9, s: 0.1, life: 0.8, r: 0.6, g: 0.33, b: 0.2, f: F.shard, spin: 9, floor: y + 0.05 }));
         break;
@@ -1033,7 +1030,7 @@ export class View {
         this.puppets.delete(ev.id!);
         void p;
         if (ev.k === 'clay' || ev.k === 'general' || ev.k === 'warden' || ev.k === 'militia') {
-          const q = this.puppet(ev.id!, x, z, Math.PI, 1, ev.k);
+          const q = this.puppet(ev.id!, x, z, Math.PI, 1, MAN_MODELS[ev.k]);
           q.rise = ev.k === 'militia' ? 1 : 0;
           fx.many(8, () => ({ x: x + (R() - 0.5) * 0.6, y: y + 0.1, z: z + (R() - 0.5) * 0.6, vy: 0.8 + R(), s: 0.25, s1: 0.7, life: 0.7, r: ev.k === 'warden' ? 0.3 : 0.7, g: ev.k === 'warden' ? 0.8 : 0.6, b: ev.k === 'warden' ? 0.65 : 0.45, a: 0.45, f: F.smoke }));
         }
@@ -1349,15 +1346,15 @@ export class View {
     this.fx.many(n, (_r, i) => ({ x, y, z, vx: (R() - 0.5) * 2.4, vy: 3.4 + R() * 1.4, vz: (R() - 0.5) * 1.6, grav: 9, s: 0.15, s1: to ? 0.06 : 0.12, life: to ? 0.95 + i * 0.05 : 0.7, r: 1.25, g: 1.15, b: 1, f: F.coin, to: to ?? undefined, spin: 3 }));
   }
 
-  private bury(p: Puppet, m: Model, key: string, x: number, y: number, z: number, hot: number, to: RGB | null = null, back = -1): void {
+  private bury(p: Puppet, m: Model, x: number, y: number, z: number, hot: number, to: RGB | null = null, back = -1): void {
     const act = still();
     Object.assign(act, { t: p.t, walk: p.walk, go: 0, id: 0 });
-    this.fallen.push({ key, m, x: p.x || x, y, z: p.z || z, turn: p.turn, t: 0, life: to ? 0.6 : m.size > 1.6 ? 1.9 : 1.0, hot, seed: Math.random() * 5, act, to, back });
+    this.fallen.push({ m, x: p.x || x, y, z: p.z || z, turn: p.turn, t: 0, life: to ? 0.6 : m.size > 1.6 ? 1.9 : 1.0, hot, seed: Math.random() * 5, act, to, back });
   }
 
   private die(ev: Ev): void {
     const { fx } = this, k = ev.k as EnemyId, x = ev.x!, z = ev.y!, R = Math.random, p = this.puppets.get(ev.id!), d = ENEMIES[k], c = rgb(COLOR[k]);
-    const y0 = this.ground(x, z), y = y0 + (d.fly ? FLY : 0), m = FOE_MODELS[(p?.key as FoeKey) ?? k] ?? FOE_MODELS[k];
+    const y0 = this.ground(x, z), y = y0 + (d.fly ? FLY : 0), m = p?.m ?? FOE_MODELS[k];
     if (p) {
       let to: RGB | null = null;
       if (ev.n === 3) {
@@ -1372,7 +1369,7 @@ export class View {
         const h = this.sim.s.hero;
         if (h?.hero === 'zhong' && (h.x - x) ** 2 + (h.y - z) ** 2 < Math.min(best, 9)) to = [h.x, y0 + 1.2, h.y];
       }
-      this.bury(p, m, p.key, x, y, z, ev.n === 0 ? 0.55 : 1, to, ev.n === 1 ? -1 : R() < 0.5 ? -1 : 1);
+      this.bury(p, m, x, y, z, ev.n === 0 ? 0.55 : 1, to, ev.n === 1 ? -1 : R() < 0.5 ? -1 : 1);
       this.puppets.delete(ev.id!);
     }
     const n = d.boss ? 90 : d.big ? 30 : 11, tall = m.tall;
@@ -1399,5 +1396,5 @@ export class View {
   }
 }
 
-export const heightOf = (t: { k: Tower['k']; lv: number; m: Tower['m'] }): number => View.modelOf(t).m.tall;
+export const heightOf = (t: { k: Tower['k']; lv: number; m: Tower['m'] }): number => View.modelOf(t).tall;
 export { clamp };

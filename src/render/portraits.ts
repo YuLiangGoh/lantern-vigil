@@ -148,17 +148,14 @@ export class Portraits {
       build = rooster;
       turn = 0.7;
     }
-    // Portraits are large, so they are always made in full detail.
-    const k = new Kit(), fine = Kit.detail;
-    Kit.detail = 1;
-    build(k);
-    Kit.detail = fine;
-    const geo = k.build(), c = new Cast();
     this.scene.remove(this.cast.group);
     this.cast.dispose();
-    this.cast = c;
+    const c = this.cast = new Cast(), fine = Kit.detail;
     this.scene.add(c.group);
-    const crowd = c.crowd(key, () => ({ geo, rig: k.rig }), 1);
+    // Portraits are large, so they are always made in full detail.
+    Kit.detail = 1;
+    const crowd = c.crowd(build, 1), geo = crowd.mesh.geometry;
+    Kit.detail = fine;
     c.begin();
     // Far outside the map, where no lamp of the running battle reaches.
     const X = 900, Z = 900;

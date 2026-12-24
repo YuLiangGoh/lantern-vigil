@@ -54,12 +54,8 @@ export const gallery = async (stage: Stage, q: URLSearchParams): Promise<void> =
     stage.lights.begin();
     list.forEach(([name, m], i) => {
       const x = ((i % cols) - (Math.min(cols, list.length) - 1) / 2) * gap, z = (Math.floor(i / cols) - (rows - 1) / 2) * gap * 1.15;
-      const c = cast.crowd(name, () => {
-        const kit = new Kit();
-        m.build(kit);
-        info[name] = kit.triangles;
-        return { geo: kit.build(), rig: kit.rig };
-      });
+      const c = cast.crowd(m.build);
+      info[name] ??= c.mesh.geometry.index!.count / 3;
       Object.assign(act, still(), { t: t + i, id: i });
       if (mode === 'walk') {
         act.go = 1;
